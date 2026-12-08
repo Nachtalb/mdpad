@@ -6,6 +6,7 @@
   --border: #d0d7de;
   --chrome: #f6f8fa;
   --link: #0969da;
+  --hover: #eaeef2;
   --err: #cf222e;
   --hl-comment: #6e7781;
   --hl-keyword: #cf222e;
@@ -62,6 +63,46 @@ body {
 
 #mdpad-editor {
   overflow: hidden;
+}
+
+#mdpad-toc {
+  display: none;
+  flex: 0 0 240px;
+  overflow: auto;
+  padding: 8px 0;
+  background: var(--chrome);
+  border-right: 1px solid var(--border);
+  user-select: none;
+}
+
+.toc #mdpad-toc {
+  display: block;
+}
+
+#mdpad-toc button {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+#mdpad-toc button:hover {
+  background: var(--hover);
+}
+
+#mdpad-toc button.active {
+  color: var(--link);
+  font-weight: 600;
+  box-shadow: inset 3px 0 var(--link);
 }
 
 #mdpad-editor .cm-editor {

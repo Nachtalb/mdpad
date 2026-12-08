@@ -1,5 +1,7 @@
 import "./style.css";
+import { EditorView } from "@codemirror/view";
 import { actions, createEditor, run, type Action } from "./editor.ts";
+import type { Heading } from "./md.ts";
 import { renderPreview } from "./preview.ts";
 import { openExternal } from "./shell.ts";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
@@ -55,6 +57,7 @@ function setMode(m: Mode) {
   localStorage.setItem("mdpad.view", m);
   viewButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(modes[i] === m)));
   syncSoon();
+  activeSoon();
   if (m === "preview") preview.focus({ preventScroll: true });
   else view.focus();
 }
@@ -78,10 +81,12 @@ divider.addEventListener("pointerdown", (e) => {
 divider.addEventListener("dblclick", () => setSplit(50));
 
 window.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && (e.key === "\\" || e.code === "Backslash")) {
-    e.preventDefault();
-    setMode(modes[(modes.indexOf(mode) + 1) % 3]);
-  }
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "\\" || e.code === "Backslash") setMode(modes[(modes.indexOf(mode) + 1) % 3]);
+  else if (e.shiftKey && k === "o") setToc(!document.body.classList.contains("toc"));
+  else return;
+  e.preventDefault();
 });
 
 let queued = false;
@@ -90,7 +95,8 @@ function schedule() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    renderPreview(content, view.state.doc.toString(), document.documentElement.dataset.theme === "dark", schedule);
+    const heads = renderPreview(content, view.state.doc.toString(), document.documentElement.dataset.theme === "dark", schedule);
+    buildToc(heads);
     syncSoon();
   });
 }
@@ -139,6 +145,70 @@ function syncSoon() {
   });
 }
 
+const toc = $("toc");
+let headings: Heading[] = [];
+let tocKey = "";
+function buildToc(hs: Heading[]) {
+  headings = hs;
+  const key = JSON.stringify(hs);
+  if (key === tocKey) return;
+  tocKey = key;
+  toc.replaceChildren(
+    ...hs.map((h, i) => {
+      const b = document.createElement("button");
+      b.textContent = h.text || "\u00a0";
+      b.style.paddingLeft = `${(h.level - 1) * 12 + 10}px`;
+      b.onclick = () => jump(i);
+      return b;
+    }),
+  );
+  activeSoon();
+}
+
+const headingEls = () => content.querySelectorAll<HTMLElement>(":is(h1,h2,h3,h4,h5,h6)[data-line]");
+
+function jump(i: number) {
+  const el = headingEls()[i];
+  driver = "editor";
+  if (el) preview.scrollTop += el.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+  const pos = view.state.doc.line(headings[i].line + 1).from;
+  view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 0 }) });
+}
+
+let activeQueued = false;
+function activeSoon() {
+  if (activeQueued) return;
+  activeQueued = true;
+  requestAnimationFrame(() => {
+    activeQueued = false;
+    let active = -1;
+    if (mode === "editor") {
+      const y = view.scrollDOM.scrollTop + 4;
+      headings.forEach((h, i) => lineY(h.line) <= y && (active = i));
+    } else {
+      const y = preview.getBoundingClientRect().top + 4;
+      headingEls().forEach((el, i) => el.getBoundingClientRect().top <= y && (active = i));
+    }
+    toc.querySelector(".active")?.classList.remove("active");
+    const b = toc.children[active];
+    b?.classList.add("active");
+    b?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function setToc(open: boolean) {
+  document.body.classList.toggle("toc", open);
+  localStorage.setItem("mdpad.toc", open ? "1" : "");
+  tocButton.setAttribute("aria-pressed", String(open));
+  activeSoon();
+}
+const tocButton = document.createElement("button");
+tocButton.textContent = "TOC";
+tocButton.title = "Table of contents (Ctrl+Shift+O)";
+tocButton.setAttribute("aria-label", tocButton.title);
+tocButton.onclick = () => setToc(!document.body.classList.contains("toc"));
+$("toolbar").append(tocButton);
+
 content.addEventListener("click", (e) => {
   const a = (e.target as Element).closest("a");
   const href = a?.getAttribute("href");
@@ -154,11 +224,19 @@ for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as co
   for (const ev of ["wheel", "pointerdown", "keydown", "touchstart"])
     el.addEventListener(ev, () => (driver = who), { capture: true, passive: true });
   // Only the driving pane's scroll moves the other one, so the follower never drives back.
-  el.addEventListener("scroll", () => driver === who && follow(), { passive: true });
+  el.addEventListener(
+    "scroll",
+    () => {
+      if (driver === who) follow();
+      activeSoon();
+    },
+    { passive: true },
+  );
 }
 content.addEventListener("load", syncSoon, true);
 new ResizeObserver(syncSoon).observe(content);
 new ResizeObserver(syncSoon).observe(view.contentDOM);
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
+setToc(localStorage.getItem("mdpad.toc") === "1");
 schedule();
