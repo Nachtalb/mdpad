@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lenientPaths, linkPath, localPath, render, slug, slugger } from "../src/md.ts";
+import { lenientPaths, linkPath, linkTarget, localPath, render, slug, slugger } from "../src/md.ts";
 
 const eq = (actual: unknown, expected: unknown, what: string) =>
   assert.deepEqual(actual, expected, `${what}\n  actual:   ${JSON.stringify(actual)}\n  expected: ${JSON.stringify(expected)}`);
@@ -66,6 +66,26 @@ test("local image paths", () => {
     [null, "a.png", null],
   ];
   for (const [dir, src, want] of cases) eq(localPath(dir, src), want, `${dir} + ${src}`);
+});
+
+test("linkTarget", () => {
+  for (const [dir, href, want] of [
+    ["/d", "#sec-1", "anchor sec-1"],
+    ["/d", "https://example.com/a?b#c", "external https://example.com/a?b#c"],
+    [null, "mailto:a@b.c", "external mailto:a@b.c"],
+    ["/d", "other.md", "document /d/other.md"],
+    ["/d", "sub/Notes.MARKDOWN#top", "document /d/sub/Notes.MARKDOWN"],
+    ["C:\\Users\\n\\doc", "../my%20file.pdf?x=1", "file C:/Users/n/my file.pdf"],
+    ["/d", "C:/x/pic.png", "file C:/x/pic.png"],
+    [null, "other.md", "none "],
+    ["/d", "javascript:alert(1)", "none "],
+    ["/d", "file:///etc/passwd", "none "],
+    ["/d", "//host/x", "none "],
+    ["/d", "ftp://x.org/a", "none "],
+  ] as const) {
+    const t = linkTarget(dir, href);
+    eq(`${t.kind} ${t.target}`, want, `${dir} + ${href}`);
+  }
 });
 
 test("linkPath", () => {

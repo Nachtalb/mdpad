@@ -2,20 +2,23 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
+import { isMd } from "./md.ts";
 
 export type Doc = { path: string | null; text: string };
 
 const tauri = "__TAURI_INTERNALS__" in window;
 const filters = [{ name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd", "txt"] }];
-const isMd = (name: string) => /\.(md|markdown|mdown|mkd|txt)$/i.test(name);
 
 export const imageUrl = (path: string) => (tauri ? convertFileSrc(path) : path);
 
 export function openExternal(url: string) {
-  // In the app the shell's navigation guard hands any non-app URL to the system browser.
-  if (tauri) location.assign(url);
+  if (tauri) void invoke("open_url", { url });
   else window.open(url, "_blank", "noopener");
 }
+
+// Opens a local file with the system's default application; resolves false when it cannot.
+export const openPath = (path: string): Promise<boolean> =>
+  tauri ? invoke("open_path", { path }).then(() => true, () => false) : Promise.resolve(false);
 
 export const readFile = (path: string): Promise<string> =>
   tauri ? invoke("read_file", { path }) : fetch(path).then((r) => r.text());

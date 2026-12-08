@@ -2,8 +2,8 @@ import "./style.css";
 import { EditorView } from "@codemirror/view";
 import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
 import { icon, sprite, type IconName } from "./icons.ts";
-import { linkPath, type Heading } from "./md.ts";
-import { mermaidIdle, renderPreview, setBase } from "./preview.ts";
+import { linkPath, linkTarget, type Heading } from "./md.ts";
+import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
@@ -274,9 +274,15 @@ content.addEventListener("click", (e) => {
   const href = a?.getAttribute("href");
   if (!a || !href) return;
   e.preventDefault();
-  if (!href.startsWith("#")) return shell.openExternal(a.href);
-  const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
-  if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+  const { kind, target } = linkTarget(base(), href);
+  if (kind === "external") shell.openExternal(target);
+  else if (kind === "file") void shell.openPath(target);
+  else if (kind === "document")
+    shell.readFile(target).then((text) => openDoc({ path: target, text }), () => {});
+  else if (kind === "anchor") {
+    const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(target))}"]`);
+    if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+  }
 });
 
 // ---- scroll sync

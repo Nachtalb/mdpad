@@ -233,6 +233,16 @@ try {
   await page.keyboard.press("Control+z");
   check(linked === "[hello](url) world" && sel === "url" && (await doc()) === "hello world", "Ctrl+K links the word with url selected, undo restores", [linked, sel, await doc()]);
 
+  const relDoc = "[rel](other.md) [pdf](docs/x.pdf) [gone](missing.png)\n";
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText(relDoc);
+  await page.evaluate(() => T.frames(4));
+  const href0 = page.url();
+  for (const a of await page.locator("#mdpad-content a").all()) await a.click();
+  await page.waitForTimeout(300);
+  const nav = { href: page.url(), pages: browser.contexts()[0].pages().length, editorIntact: (await doc()) === relDoc };
+  check(nav.href === href0 && nav.pages === 1 && nav.editorIntact, "clicking relative links keeps location.href and the document", nav);
+
   // 4. Sanitising
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText('<img src=x onerror="window.__xss=1">\n\n<script>window.__xss=1</script>\n\n[x](javascript:window.__xss=1)\n');

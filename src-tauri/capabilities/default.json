@@ -13,6 +13,8 @@
     "allow-write-file",
     "allow-write-image",
     "allow-initial-file",
-    "allow-print"
+    "allow-print",
+    "allow-open-url",
+    "allow-open-path"
   ]
 }

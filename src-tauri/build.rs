@@ -6,6 +6,8 @@ fn main() {
         "write_image",
         "initial_file",
         "print",
+        "open_url",
+        "open_path",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)).unwrap();
 }

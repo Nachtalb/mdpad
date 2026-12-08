@@ -81,6 +81,19 @@ export function localPath(dir: string | null, src: string): string | null {
   return out.join("/");
 }
 
+export const isMd = (name: string) => /\.(md|markdown|mdown|mkd|txt)$/i.test(name);
+
+export type LinkTarget = { kind: "anchor" | "external" | "document" | "file" | "none"; target: string };
+
+// What a click on a preview link does; dir is the open document's directory.
+export function linkTarget(dir: string | null, href: string): LinkTarget {
+  if (href.startsWith("#")) return { kind: "anchor", target: href.slice(1) };
+  if (/^(https?:\/\/|mailto:)/i.test(href)) return { kind: "external", target: href };
+  const path = localPath(dir, href.replace(/[?#].*$/, ""));
+  if (!path) return { kind: "none", target: "" };
+  return { kind: isMd(path) ? "document" : "file", target: path };
+}
+
 // Link destination for a dropped file: relative to the document when they share a root.
 export function linkPath(docPath: string | null, target: string): string {
   const t = target.replace(/\\/g, "/").split("/");
