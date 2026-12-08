@@ -24,7 +24,7 @@ frontend, Linux and Windows.
 | Next / previous table cell (re-aligns the table) | Tab / Shift+Tab |
 | Same column in the next row (adds a row; on an empty last row leaves the table) | Enter |
 | Insert table row below / column right | Ctrl+Enter / Shift+Enter |
-| Delete table row / column | Ctrl+Shift+D / Ctrl+Shift+Backspace |
+| Delete table row / column | Alt+Backspace / Alt+Shift+Backspace |
 | Move table row up / down, column left / right | Alt+Up / Alt+Down, Alt+Left / Alt+Right |
 | Find / replace | Ctrl+F / Ctrl+H |
 | Next / previous match | F3 / Shift+F3, Enter / Shift+Enter in the find field |

@@ -354,16 +354,16 @@ try {
   await page.keyboard.type("Zip");
   await tableStep("Shift+Enter inserts a column right, header selected",
     "| Name | Age | Zip‸ | City |\n| ---- | --- | ------ | ---- |\n| Ann  | 30  |        | Rome |\n| Bob  | 41  |        | Oslo |\n\n");
-  await page.keyboard.press("Control+Shift+Backspace");
-  await tableStep("Ctrl+Shift+Backspace deletes the column",
+  await page.keyboard.press("Alt+Shift+Backspace");
+  await tableStep("Alt+Shift+Backspace deletes the column",
     "| Name | Age | ‸City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | 41  | Oslo |\n\n");
   await tcaret(await page.evaluate(() => T.doc().indexOf("30") + 1));
   await page.keyboard.press("Control+Enter");
   await page.keyboard.type("29");
   await tableStep("Ctrl+Enter inserts a row below",
     "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n|      | 29‸    |      |\n| Bob  | 41  | Oslo |\n\n");
-  await page.keyboard.press("Control+Shift+D");
-  await tableStep("Ctrl+Shift+D deletes the row",
+  await page.keyboard.press("Alt+Backspace");
+  await tableStep("Alt+Backspace deletes the row",
     "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | ‸41  | Oslo |\n\n");
   const beforeAlign = await page.evaluate(() => T.doc());
   await page.click("#mdpad-toolbar button[aria-label='Table']");

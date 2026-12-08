@@ -257,8 +257,8 @@ const tableItems: ([Action, IconName, string, string] | null)[] = [
   ["alignCenter", "alignCenter", "Align centre", ""],
   ["alignRight", "alignRight", "Align right", ""],
   null,
-  ["rowDelete", "rowDelete", "Delete row", "Ctrl+Shift+D"],
-  ["colDelete", "colDelete", "Delete column", "Ctrl+Shift+Backspace"],
+  ["rowDelete", "rowDelete", "Delete row", "Alt+Backspace"],
+  ["colDelete", "colDelete", "Delete column", "Alt+Shift+Backspace"],
 ];
 const tableMenu = document.createElement("div");
 tableMenu.className = "mdpad-menu";

@@ -77,8 +77,8 @@ export function run(view: EditorView, fn: Fn): boolean {
 export const tableShortcuts: Record<string, Action> = {
   "Mod-Enter": "rowBelow",
   "Shift-Enter": "colRight",
-  "Mod-Shift-Backspace": "colDelete",
-  "Mod-Shift-d": "rowDelete",
+  "Alt-Shift-Backspace": "colDelete",
+  "Alt-Backspace": "rowDelete",
   "Alt-ArrowUp": "rowUp",
   "Alt-ArrowDown": "rowDown",
   "Alt-ArrowLeft": "colMoveLeft",
