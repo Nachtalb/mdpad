@@ -40,12 +40,11 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   if (data.attrName === "id" && /^H[1-6]$/.test(node.nodeName)) data.forceKeepAttr = true;
   if (data.attrName === "class") data.attrValue = data.attrValue.split(/\s+/).filter((c) => CLASS.test(c)).join(" ");
   if (data.attrName === "type" && data.attrValue.toLowerCase() !== "checkbox") data.keepAttr = false;
-  // Resolved before the URI check, which would read `C:/x.png` as an unknown scheme `c:`.
-  if (node.nodeName === "IMG" && data.attrName === "src") sources.set(node, data.attrValue);
-  const path = node.nodeName === "IMG" && data.attrName === "src" && localPath(baseDir, data.attrValue);
-  if (path) {
-    data.attrValue = imageUrl(path);
-    data.forceKeepAttr = true;
+  // A local path skips the URI check, which reads `C:/x.png` as an unknown scheme `c:`; it is
+  // resolved below (forceKeepAttr keeps the attribute as it was, ignoring attrValue).
+  if (node.nodeName === "IMG" && data.attrName === "src") {
+    sources.set(node, data.attrValue);
+    if (localPath(baseDir, data.attrValue)) data.forceKeepAttr = true;
   }
 });
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
@@ -55,6 +54,8 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     node.setAttribute("disabled", "");
   }
   const src = sources.get(node);
+  const path = src && localPath(baseDir, src);
+  if (path) node.setAttribute("src", imageUrl(path));
   if (src && node.hasAttribute("src")) {
     node.setAttribute("data-src", src);
     if (!node.getAttribute("title")) node.setAttribute("title", node.getAttribute("alt") || decoded(src));

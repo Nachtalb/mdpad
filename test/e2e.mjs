@@ -437,7 +437,7 @@ try {
   });
   check(imgClick.titles[0] === "C:/a b/c.png" && imgClick.cursor === "pointer" && imgClick.opened.length === 0 && imgClick.href === href0,
     "images: title is the path, pointer cursor, a click on a local image does not navigate", imgClick);
-  check(srcs.length === 4 && srcs.every((s) => s && /^(C:\/a(%20| )b\/c\.png|\/abs\/x\.png|rel\/x\.png)$/.test(s)), "absolute Windows, absolute and relative image paths keep a src", srcs);
+  check(String(srcs) === String(["C:/a b/c.png", "C:/a b/c.png", "/abs/x.png", "rel/x.png"]), "absolute Windows, absolute and relative image paths keep a src", srcs);
 
   // Text drag with real mouse events
   await page.click(".cm-content");
