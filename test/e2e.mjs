@@ -68,55 +68,44 @@ try {
   await page.click(".cm-content");
   await openFixture();
 
-  // 1. Scroll sync
-  const sync = (width) =>
-    page.evaluate(async (width) => {
+  // 1. Scroll sync, measured at every [data-line] element by test/page-checks.js (the WebView2 run uses it too)
+  await page.addScriptTag({ path: join(root, "test/page-checks.js") });
+  const mermaid = await page.evaluate(() => mermaidLabels());
+  check(mermaid.length === 2 && mermaid.every((m) => m.ok), "every mermaid node, subgraph and participant has a visible label", mermaid);
+  const syncErrors = [];
+  const measure = async (label, opts) => {
+    const s = await page.evaluate((o) => measureSync(o).then(summariseSync), opts);
+    for (const [dir, r] of Object.entries(s)) {
+      syncErrors.push([label, dir, r.max]);
+      console.log(`     ${label} ${dir} worst: ${r.worst.join("  ")}`);
+      check(r.n >= 100 && r.fails.length === 0, `${label} ${dir}: ${r.n} positions (${r.unreachable} past a scroll end), max |error| ${r.max}px, ${r.fails.length} over tolerance`, r.fails);
+    }
+  };
+  const ends = () =>
+    page.evaluate(async () => {
       const ed = T.ed(), pv = T.pv();
-      const content = document.getElementById("mdpad-content");
-      const blocks = [...content.children].filter((e) => e.dataset.line && e.offsetParent);
-      const pick = Array.from({ length: 14 }, (_, i) => blocks[Math.floor((i * (blocks.length - 1)) / 13)]);
-      const rel = (el) => el.getBoundingClientRect().top - pv.getBoundingClientRect().top;
-      const out = { width, e2p: [], p2e: [], ends: {}, storm: {} };
-      for (const el of pick) {
-        const line = +el.dataset.line;
-        ed.dispatchEvent(new WheelEvent("wheel"));
-        // CodeMirror measures lines on first display, so settle the target position.
-        for (let k = 0; k < 3; k++) {
-          ed.scrollTop = T.lineTop(line);
-          await T.frames(3);
-        }
-        const err = rel(el);
-        out.e2p.push({ tag: el.tagName, line, err: +err.toFixed(1), previewAtMax: pv.scrollTop >= T.max(pv) - 1 });
-      }
-      for (const el of pick) {
-        const line = +el.dataset.line;
-        pv.dispatchEvent(new WheelEvent("wheel"));
-        pv.scrollTop += rel(el);
-        await T.frames(4);
-        const err = T.lineTop(line) - ed.scrollTop;
-        out.p2e.push({ tag: el.tagName, line, err: +err.toFixed(1), editorAtMax: ed.scrollTop >= T.max(ed) - 1 });
-      }
+      const out = {};
       const both = () => [Math.round(ed.scrollTop), Math.round(pv.scrollTop), Math.round(T.max(ed)), Math.round(T.max(pv))];
       ed.dispatchEvent(new WheelEvent("wheel"));
       ed.scrollTop = 1e7;
       await T.frames(4);
       ed.scrollTop = 1e7;
       await T.frames(4);
-      out.ends.editorMax = both();
+      out.editorMax = both();
       ed.scrollTop = 0;
       await T.frames(4);
-      out.ends.editorTop = both();
+      out.editorTop = both();
       pv.dispatchEvent(new WheelEvent("wheel"));
       pv.scrollTop = 1e7;
       await T.frames(4);
-      out.ends.previewMax = both();
+      out.previewMax = both();
       pv.scrollTop = 0;
       await T.frames(4);
-      out.ends.previewTop = both();
+      out.previewTop = both();
       let events = 0;
       const count = () => events++;
       ed.dispatchEvent(new WheelEvent("wheel"));
-      ed.scrollTop = T.lineTop(+pick[6].dataset.line);
+      ed.scrollTop = T.lineTop(165);
       await T.wait(300);
       const a = [ed.scrollTop, pv.scrollTop];
       ed.addEventListener("scroll", count);
@@ -126,31 +115,119 @@ try {
       pv.removeEventListener("scroll", count);
       out.storm = { after300: a.map(Math.round), after600: [ed.scrollTop, pv.scrollTop].map(Math.round), eventsBetween: events };
       return out;
-    }, width);
+    });
 
-  const syncErrors = [];
   for (const width of [1280, 900]) {
     await page.setViewportSize({ width, height: 800 });
     await page.evaluate(() => T.frames(4));
-    const r = await sync(width);
-    for (const [dir, rows, atMax] of [["editor->preview", r.e2p, "previewAtMax"], ["preview->editor", r.p2e, "editorAtMax"]]) {
-      const counted = rows.filter((x) => !(x[atMax] && x.err > 0));
-      const worst = Math.max(...counted.map((x) => Math.abs(x.err)));
-      syncErrors.push([width, dir, worst]);
-      check(counted.length >= 10 && worst <= 4, `${width}px ${dir}: ${counted.length} blocks, max |error| ${worst}px`, rows.map((x) => `${x.tag}@${x.line}:${x.err}`));
-    }
-    const [eMaxE, eMaxP, edMax, pvMax] = r.ends.editorMax;
-    const [pMaxE, pMaxP] = r.ends.previewMax;
-    check(eMaxE >= edMax - 1 && eMaxP >= pvMax - 1, `${width}px editor at max -> preview at max`, r.ends.editorMax);
-    check(pMaxE >= edMax - 1 && pMaxP >= pvMax - 1, `${width}px preview at max -> editor at max`, r.ends.previewMax);
-    check(r.ends.editorTop[0] === 0 && r.ends.editorTop[1] === 0, `${width}px editor at 0 -> preview at 0`, r.ends.editorTop);
-    check(r.ends.previewTop[0] === 0 && r.ends.previewTop[1] === 0, `${width}px preview at 0 -> editor at 0`, r.ends.previewTop);
-    check(
-      r.storm.eventsBetween === 0 && String(r.storm.after300) === String(r.storm.after600),
-      `${width}px stable 300 ms after one scroll`,
-      r.storm,
-    );
+    await measure(`${width}px`);
+    const r = await ends();
+    const [eMaxE, eMaxP, edMax, pvMax] = r.editorMax;
+    const [pMaxE, pMaxP] = r.previewMax;
+    check(eMaxE >= edMax - 1 && eMaxP >= pvMax - 1, `${width}px editor at max -> preview at max`, r.editorMax);
+    check(pMaxE >= edMax - 1 && pMaxP >= pvMax - 1, `${width}px preview at max -> editor at max`, r.previewMax);
+    check(r.editorTop[0] === 0 && r.editorTop[1] === 0, `${width}px editor at 0 -> preview at 0`, r.editorTop);
+    check(r.previewTop[0] === 0 && r.previewTop[1] === 0, `${width}px preview at 0 -> editor at 0`, r.previewTop);
+    check(r.storm.eventsBetween === 0 && String(r.storm.after300) === String(r.storm.after600), `${width}px stable 300 ms after one scroll`, r.storm);
   }
+
+  // Resizing re-aligns the panes by itself: 1280 -> 900 -> 1280 with no input in between.
+  const aligned = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('#mdpad-content [data-line="165"]');
+      const ed = +(T.lineTop(165) - T.ed().scrollTop).toFixed(1);
+      const pv = +(el.getBoundingClientRect().top - T.pv().getBoundingClientRect().top).toFixed(1);
+      return { ed, pv, err: +(pv - ed).toFixed(1) };
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(async () => {
+    T.ed().dispatchEvent(new WheelEvent("wheel"));
+    for (let k = 0; k < 3; k++) {
+      T.ed().scrollTop = T.lineTop(165) + 0.5;
+      await T.frames(3);
+    }
+  });
+  const resized = [["1280", await aligned()]];
+  for (const width of [900, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => T.wait(300));
+    resized.push([String(width), await aligned()]);
+  }
+  check(resized.every(([, r]) => Math.abs(r.err) <= 4.5), "after 1280 -> 900 -> 1280 the panes stay aligned with no input (p@165 offsets)", resized);
+  await measure("1280px after 900px round trip", { fractions: [] });
+
+  // Slow real wheel scrolling over the whole document: neither pane ever moves backwards.
+  for (const who of ["editor", "preview"]) {
+    const box = await page.evaluate((who) => {
+      const r = (who === "editor" ? T.ed() : T.pv()).getBoundingClientRect();
+      T.ed().scrollTop = 0;
+      T.pv().scrollTop = 0;
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, who);
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.wheel(0, 1);
+    await page.evaluate(() => T.frames(4));
+    const steps = [];
+    for (let i = 0; i < 3000; i++) {
+      await page.mouse.wheel(0, 60);
+      const s = await page.evaluate(async (who) => {
+        await T.frames(2);
+        const [d, f] = who === "editor" ? [T.ed(), T.pv()] : [T.pv(), T.ed()];
+        return [d.scrollTop, f.scrollTop, d.scrollTop >= T.max(d) - 1];
+      }, who);
+      steps.push(s);
+      if (s[2]) break;
+    }
+    const back = (k) => steps.slice(1).filter((s, i) => s[k] < steps[i][k] - 0.5).length;
+    const jump = Math.max(...steps.slice(1).map((s, i) => s[1] - steps[i][1]));
+    const r = { steps: steps.length, reachedEnd: steps.at(-1)[2], driverBackwards: back(0), followerBackwards: back(1), largestFollowerStep: Math.round(jump) };
+    check(r.reachedEnd && r.driverBackwards === 0 && r.followerBackwards === 0, `slow wheel through the ${who}: both panes only move forward`, r);
+  }
+
+  // Typing: at the end the preview's last block stays visible; in the middle neither pane jumps.
+  const original = await page.evaluate(() => T.doc());
+  const restore = async () => {
+    for (let i = 0; i < 30 && (await page.evaluate(() => T.doc())) !== original; i++) await page.keyboard.press("Control+z");
+    return (await page.evaluate(() => T.doc())) === original;
+  };
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+End");
+  const atEnd = [];
+  for (const text of ["\n\nA paragraph typed at the end", " that keeps growing until it wraps across lines in the preview", "\n\n- and a list item"]) {
+    await page.keyboard.type(text);
+    atEnd.push(await page.evaluate(async () => {
+      await T.frames(4);
+      const last = document.getElementById("mdpad-content").lastElementChild.getBoundingClientRect();
+      const pv = T.pv().getBoundingClientRect();
+      return { lastTop: Math.round(last.top - pv.top), lastBottom: Math.round(last.bottom - pv.top), paneHeight: Math.round(pv.height) };
+    }));
+  }
+  check(atEnd.every((r) => r.lastTop >= 0 && r.lastBottom <= r.paneHeight), "typing at the end keeps the preview's last block visible", atEnd);
+  const endRestored = await restore();
+  const mid = await page.evaluate(async () => {
+    const v = T.view();
+    T.ed().dispatchEvent(new WheelEvent("wheel"));
+    for (let k = 0; k < 3; k++) {
+      T.ed().scrollTop = T.lineTop(165) - 200;
+      await T.frames(3);
+    }
+    v.dispatch({ selection: { anchor: v.state.doc.line(166).to } });
+    v.focus();
+    const el = document.querySelector('#mdpad-content [data-line="165"]');
+    const b = v.lineBlockAt(v.state.doc.line(166).from);
+    return { ed: T.ed().scrollTop, pv: T.pv().scrollTop, edH: b.bottom - b.top, pvH: el.getBoundingClientRect().height };
+  });
+  await page.keyboard.type(" Extra words typed in the middle of the document to make this paragraph wrap onto more lines.");
+  const midAfter = await page.evaluate(async () => {
+    await T.frames(4);
+    const v = T.view();
+    const el = document.querySelector('#mdpad-content [data-line="165"]');
+    const b = v.lineBlockAt(v.state.doc.line(166).from);
+    return { ed: T.ed().scrollTop, pv: T.pv().scrollTop, edH: b.bottom - b.top, pvH: el.getBoundingClientRect().height };
+  });
+  const shift = { editor: Math.round(midAfter.ed - mid.ed), editorBlockGrew: Math.round(midAfter.edH - mid.edH), preview: Math.round(midAfter.pv - mid.pv), previewBlockGrew: Math.round(midAfter.pvH - mid.pvH) };
+  check(Math.abs(shift.editor) <= Math.abs(shift.editorBlockGrew) + 1 && Math.abs(shift.preview) <= Math.abs(shift.previewBlockGrew) + 1, "typing in the middle moves neither pane more than the edited block grew", shift);
+  check(endRestored && (await restore()), "undo restores the fixture after the typing checks");
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // 3. Rendering, TOC, views, PDF

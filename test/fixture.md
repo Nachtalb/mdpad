@@ -188,7 +188,9 @@ graph TD
   B -- yes --> C[Ask to save]
   B -- no --> D[Load]
   C --> D
-  D --> E[Render preview]
+  subgraph Preview
+    D --> E[Render preview]
+  end
 ```
 
 ### Details 4.2
@@ -389,6 +391,114 @@ Note 22: a medium length paragraph that explains point number 22 in a couple of 
 Note 23: a medium length paragraph that explains point number 23 in a couple of sentences. It wraps once or twice depending on the pane width.
 
 Note 24: a medium length paragraph that explains point number 24 in a couple of sentences. It wraps once or twice depending on the pane width.
+
+## Section 9: structures
+
+```js
+const s = "str"; // first of three fences in a row
+```
+```python
+def f(x):
+    return "str" + str(x)
+```
+```rust
+fn main() {
+    println!("{}", "str");
+}
+```
+
+- A list item with a fence inside:
+
+  ```bash
+  for f in *.md; do
+    echo "str $f"
+  done
+  ```
+
+- Level one
+  - Level two
+
+    A paragraph between nested items.
+
+    - Level three, first
+    - Level three, second
+
+      Another paragraph inside level three.
+
+  - Level two again
+- Level one again
+
+A paragraph that the table follows without a blank line.
+| Left | Right |
+|:-----|------:|
+| a | 1 |
+| b | 2 |
+| c | 3 |
+
+> A blockquote with a list and a fence:
+>
+> - quoted item one
+> - quoted item two
+>
+> ```json
+> { "name": "str", "count": 3 }
+> ```
+
+<details>
+<summary>An HTML details block</summary>
+
+Hidden body text.
+
+</details>
+
+Setext heading level one
+========================
+
+Setext heading level two
+------------------------
+
+#### Heading level four
+
+##### Heading level five
+
+###### Heading level six
+
+A hard-wrapped paragraph:
+each source line is short,
+but the preview joins
+all of them into one
+flowing paragraph that
+renders as about two
+lines at full width,
+so eight editor lines
+map onto two preview lines.
+
+Sentence 1 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 2 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 3 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 4 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 5 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 6 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 7 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 8 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 9 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 10 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 11 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown. Sentence 12 of one very long source line that soft-wraps many times in the editor pane but is a single line of Markdown.
+
+![late data image](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAD00lEQVR42u1bQUwTQRT9s92KAVoggZsYPaBwEi6ayMGa6FWBixcvRA6mxFgPBuJFPaAmHoQoiYkgmnjAi6DnJsJBE72AJ1AOmqAnMCAFRNqyzl/a7VC63VloYXdm/6WbnT9t/9s/b96fnVFBclM9ADit/urCES0ev7gBpAUIVIIGjY6KhMAk/U+LCmijxO9/O/206gdfN6vAO+ZCSQ1u08uQyx7umI/A3emBmrEdA1DXMfeIohpxdY4T6J0ZqLlhC4DGyELlSiwx4sKnbpoNZQG1dbK3ajG7QcnlLVjwaKFUTGAJQN2V+V7BgjdASMVmPgRShPde5GmPEuNZlhi3ZECK7YW27BgJO88n44nvMogfn189mtYJRgZoiUSLLOqPjdUAYANAGgDYWFkpXCFRCVCxHQCnafuijoFMrF416AHgAeABYNu+DVTnvN89FIM3H/7Z+q625hJ40B7I2XasYz5v31c3K+Dkcf+We5+/xuHywz/cv68UEs1bl8qgodbH7Y++ZsHvlRUUgGCpAv2dQfpJOHyJ7rvfphT6Cw9V++B+e7mlHwaPvsIBgHa+qQSuXSg1bce2U1ljVygA8gV5rulAXnCEAWAzzQM0zRVmeCiU9MrBSVZUAHRSDAczpBcO6vekEkINh1XjqeO1lEqwrfmgY5VgQfMxtrqxJ30cC8CL6BpEJ/ilMPpiH6FIsHtoGX79Tlr6oQ/6CjcLLK1qEH6ylDe1sQ190FfIaXBqNgk9r1dM27ENfYTWAVgWv4z+3XYf79ktmV07DfYMr9CSVzVqdqzV8Z5tLUHLZqz9AxwiCn8re70ChxyuEeTKuqLLsnD/Jh/o455e73RIde2CMLGv2ZAruhBCokuv0OyG9KIT6/D43artQure8LLed1+VYKEIDwHAgqr1NJ+yHPm4ZqkznFWZcPLK1GyCA/QEF9+4DgAcRp391joDfXiGnOsAQPs5j4Qay0O8Md1n39cDimmf6JSKBJdraR7bHLEgUmxDgkOiY0nPrshy/ZuhrufLUF+rGtdgexshpHeHzWluBSH9HsKOzpgZrCHCvBvcjcDyXo56AEhuSoYNtS+yBM3GmtknSMiiLACwsSrMxahEaT+6fQioqjQAsLEaAOh7ZwmMS0AA4+x5oi21AN2ucEeCxx8xLYY299GTPoGj75t5VjVpeWaIHpYao9tJz4iW+vTwVIirHC4rV1uE4gMaix6T7WNz+hkb7brr036wOrKjBRHsiGdsXJkN+J8VtSlf8FwnR4E9OktPWuBhA6JplRqQE06Tt6jwUOTgPF+wo7NeNSi4/QdbG3Llf3O8jgAAAABJRU5ErkJggg==)
+
+<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAD00lEQVR42u1bQUwTQRT9s92KAVoggZsYPaBwEi6ayMGa6FWBixcvRA6mxFgPBuJFPaAmHoQoiYkgmnjAi6DnJsJBE72AJ1AOmqAnMCAFRNqyzl/a7VC63VloYXdm/6WbnT9t/9s/b96fnVFBclM9ADit/urCES0ev7gBpAUIVIIGjY6KhMAk/U+LCmijxO9/O/206gdfN6vAO+ZCSQ1u08uQyx7umI/A3emBmrEdA1DXMfeIohpxdY4T6J0ZqLlhC4DGyELlSiwx4sKnbpoNZQG1dbK3ajG7QcnlLVjwaKFUTGAJQN2V+V7BgjdASMVmPgRShPde5GmPEuNZlhi3ZECK7YW27BgJO88n44nvMogfn189mtYJRgZoiUSLLOqPjdUAYANAGgDYWFkpXCFRCVCxHQCnafuijoFMrF416AHgAeABYNu+DVTnvN89FIM3H/7Z+q625hJ40B7I2XasYz5v31c3K+Dkcf+We5+/xuHywz/cv68UEs1bl8qgodbH7Y++ZsHvlRUUgGCpAv2dQfpJOHyJ7rvfphT6Cw9V++B+e7mlHwaPvsIBgHa+qQSuXSg1bce2U1ljVygA8gV5rulAXnCEAWAzzQM0zRVmeCiU9MrBSVZUAHRSDAczpBcO6vekEkINh1XjqeO1lEqwrfmgY5VgQfMxtrqxJ30cC8CL6BpEJ/ilMPpiH6FIsHtoGX79Tlr6oQ/6CjcLLK1qEH6ylDe1sQ190FfIaXBqNgk9r1dM27ENfYTWAVgWv4z+3XYf79ktmV07DfYMr9CSVzVqdqzV8Z5tLUHLZqz9AxwiCn8re70ChxyuEeTKuqLLsnD/Jh/o455e73RIde2CMLGv2ZAruhBCokuv0OyG9KIT6/D43artQure8LLed1+VYKEIDwHAgqr1NJ+yHPm4ZqkznFWZcPLK1GyCA/QEF9+4DgAcRp391joDfXiGnOsAQPs5j4Qay0O8Md1n39cDimmf6JSKBJdraR7bHLEgUmxDgkOiY0nPrshy/ZuhrufLUF+rGtdgexshpHeHzWluBSH9HsKOzpgZrCHCvBvcjcDyXo56AEhuSoYNtS+yBM3GmtknSMiiLACwsSrMxahEaT+6fQioqjQAsLEaAOh7ZwmMS0AA4+x5oi21AN2ucEeCxx8xLYY299GTPoGj75t5VjVpeWaIHpYao9tJz4iW+vTwVIirHC4rV1uE4gMaix6T7WNz+hkb7brr036wOrKjBRHsiGdsXJkN+J8VtSlf8FwnR4E9OktPWuBhA6JplRqQE06Tt6jwUOTgPF+wo7NeNSi4/QdbG3Llf3O8jgAAAABJRU5ErkJggg==" alt="tall image" width="240" height="600">
+
+---
+
+- [ ] task one
+- [x] task two
+- [ ] task three
+
+
+
+
+
+
+Text after the first run of blank lines.
+
+
+
+
+
+
+
+Text after the second run of blank lines.
 
 ## Final section
 
