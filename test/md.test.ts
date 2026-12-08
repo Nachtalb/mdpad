@@ -114,9 +114,9 @@ test("linkPath", () => {
 });
 
 test("lenientPaths", () => {
-  const win = "![test](C:\\Users\\nicko\\One Drive\\Screenshot 2026-12-08 160231.png)";
-  eq(lenientPaths(win), "![test](<C:/Users/nicko/One Drive/Screenshot 2026-12-08 160231.png>)", "windows path");
-  eq(/<img src="C:\/Users\/nicko\/One%20Drive\/Screenshot%202026-12-08%20160231.png" alt="test"/.test(render(win).html), true, render(win).html);
+  const win = "![test](C:\\Users\\me\\One Drive\\Screenshot 2026-12-08 160231.png)";
+  eq(lenientPaths(win), "![test](<C:/Users/me/One Drive/Screenshot 2026-12-08 160231.png>)", "windows path");
+  eq(/<img src="C:\/Users\/me\/One%20Drive\/Screenshot%202026-12-08%20160231.png" alt="test"/.test(render(win).html), true, render(win).html);
   eq(lenientPaths("[a](my file.pdf) and [b](x.md)"), "[a](<my file.pdf>) and [b](x.md)", "spaced relative path");
   for (const keep of [
     '[a](https://x.y/a b)',
