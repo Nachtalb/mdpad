@@ -179,7 +179,9 @@ const highlight = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)" },
   ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.55" },
-  ".cm-content": { padding: "16px 24px 40vh 12px", caretColor: "var(--fg)" },
+  ".cm-content": { padding: "16px 0 40vh", caretColor: "var(--fg)" },
+  // Side padding sits on the lines: the selection is drawn from the line's text edge.
+  ".cm-line": { padding: "0 24px 0 12px" },
   ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none", userSelect: "none" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 12px", fontSize: "0.85em" },
   ".cm-dropCaret": { borderLeft: "2px solid var(--link)", marginLeft: "-1px", marginRight: "-1px" },
