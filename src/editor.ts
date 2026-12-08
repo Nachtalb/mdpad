@@ -1,5 +1,5 @@
 import { minimalSetup } from "codemirror";
-import { EditorView, keymap, dropCursor, type KeyBinding } from "@codemirror/view";
+import { EditorView, keymap, dropCursor, lineNumbers, type KeyBinding } from "@codemirror/view";
 import { EditorState, type Extension } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
 import { indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -128,7 +128,9 @@ const highlight = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)" },
   ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.55" },
-  ".cm-content": { padding: "16px 24px 40vh", caretColor: "var(--fg)" },
+  ".cm-content": { padding: "16px 24px 40vh 12px", caretColor: "var(--fg)" },
+  ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none", userSelect: "none" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 12px", fontSize: "0.85em" },
   ".cm-cursor": { borderLeftColor: "var(--fg)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
     backgroundColor: "var(--sel)",
@@ -156,6 +158,7 @@ export function createEditor(
     syntaxHighlighting(highlight),
     theme,
     minimalSetup,
+    lineNumbers(),
     dropCursor(),
     indentOnInput(),
     bracketMatching(),
