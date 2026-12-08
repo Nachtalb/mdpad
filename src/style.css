@@ -585,14 +585,24 @@ body {
   margin: 4px 0;
 }
 
-#mdpad-about a {
-  color: var(--link);
-}
-
-#mdpad-about .credits {
+#mdpad-about .meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin-top: 12px;
   color: var(--muted);
-  font-size: 12px;
+}
+
+#mdpad-about a {
+  display: flex;
+  color: var(--fg);
+}
+
+#mdpad-about a svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .mdpad-ghost {

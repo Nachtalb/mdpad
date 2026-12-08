@@ -7,6 +7,7 @@ import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
 import appIcon from "../src-tauri/icons/icon.svg?url";
+import github from "./icons/octicon_mark_github_16.svg?raw";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
 const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
@@ -324,10 +325,7 @@ about.innerHTML = `<div tabindex="-1" autofocus>
   <img src="${appIcon}" alt="" width="64" height="64">
   <h2>mdpad</h2>
   <p>Version ${__VERSION__}</p>
-  <p>Markdown editor</p>
-  <p>© Nachtalb · MIT License</p>
-  <p>Source: <a href="${SOURCE}">${SOURCE.slice(8)}</a></p>
-  <p class="credits">Includes CodeMirror (MIT), markdown-it (MIT), Shiki (MIT), Mermaid (MIT), DOMPurify (MPL-2.0 or Apache-2.0), Fluent UI System Icons (MIT) and Tauri (MIT or Apache-2.0).</p>
+  <p class="meta">© Nachtalb · MIT License <a href="${SOURCE}" title="Source on GitHub" aria-label="Source on GitHub">${github}</a></p>
 </div>`;
 document.body.append(about);
 about.addEventListener("click", (e) => {
