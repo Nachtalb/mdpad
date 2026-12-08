@@ -18,14 +18,26 @@ frontend, Linux and Windows.
 | Heading 1–6 / remove heading | Ctrl+1 … Ctrl+6 / Ctrl+0 |
 | Bullet / numbered / task list | Ctrl+Shift+8 / Ctrl+Shift+7 / Ctrl+Shift+9 |
 | Quote / code block | Ctrl+Shift+. / Ctrl+Shift+C |
-| Toggle task checkbox | Ctrl+Enter |
-| Move line up / down | Alt+Up / Alt+Down |
+| Toggle task checkbox (outside a table) | Ctrl+Enter |
+| Move line up / down (outside a table) | Alt+Up / Alt+Down |
+| Insert table | Ctrl+Shift+T |
 | Next / previous table cell (re-aligns the table) | Tab / Shift+Tab |
+| Same column in the next row (adds a row; on an empty last row leaves the table) | Enter |
+| Insert table row below / column right | Ctrl+Enter / Shift+Enter |
+| Delete table row / column | Ctrl+Shift+D / Ctrl+Shift+Backspace |
+| Move table row up / down, column left / right | Alt+Up / Alt+Down, Alt+Left / Alt+Right |
 | Find / replace | Ctrl+F / Ctrl+H |
+| Next / previous match | F3 / Shift+F3, Enter / Shift+Enter in the find field |
+| Match case / whole word / regular expression (find bar) | Alt+C / Alt+W / Alt+R |
+| Replace / replace all (replace field) | Enter / Ctrl+Enter |
 | Paste without turning a URL into a link | Ctrl+Shift+V |
+| Copy instead of move while dragging selected text | Ctrl |
+| About | F1 |
 
 Inline toggles work on the selection or, without one, on the word at the caret. Pasting a
-URL onto selected text makes it a link.
+URL onto selected text makes it a link. The Table button in the toolbar lists every table
+command; the table keys only act with the caret in a table. Pasting an image stores it in
+`images/` beside the document and links it.
 
 ## Build
 
