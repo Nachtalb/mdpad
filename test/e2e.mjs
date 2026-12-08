@@ -243,6 +243,13 @@ try {
   const nav = { href: page.url(), pages: browser.contexts()[0].pages().length, editorIntact: (await doc()) === relDoc };
   check(nav.href === href0 && nav.pages === 1 && nav.editorIntact, "clicking relative links keeps location.href and the document", nav);
 
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("![](C:/a b/c.png)\n\n![](C:\\a b\\c.png)\n\n![](/abs/x.png)\n\n![](rel/x.png)\n");
+  await page.evaluate(() => T.frames(4));
+  const srcs = await page.evaluate(() => [...document.querySelectorAll("#mdpad-content img")].map((i) => i.getAttribute("src")));
+  check(srcs.length === 4 && srcs.every((s) => s && /^(C:\/a(%20| )b\/c\.png|\/abs\/x\.png|rel\/x\.png)$/.test(s)), "absolute Windows, absolute and relative image paths keep a src", srcs);
+
   // 4. Sanitising
   await page.click(".cm-content");
   await page.keyboard.press("Control+a");

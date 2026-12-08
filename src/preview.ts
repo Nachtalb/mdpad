@@ -7,11 +7,6 @@ export const base = () => baseDir;
 export const setBase = (filePath: string | null) =>
   (baseDir = filePath && /[\\/]/.test(filePath) ? filePath.replace(/[\\/][^\\/]*$/, "") : null);
 
-function resolve(src: string) {
-  const path = localPath(baseDir, src);
-  return path === null ? src : imageUrl(path);
-}
-
 // Modelled on GitHub's Markdown sanitiser: nothing that submits, embeds or restyles the app.
 const PURIFY = {
   ALLOWED_TAGS: (
@@ -34,6 +29,12 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   if (data.attrName === "id" && /^H[1-6]$/.test(node.nodeName)) data.forceKeepAttr = true;
   if (data.attrName === "class") data.attrValue = data.attrValue.split(/\s+/).filter((c) => CLASS.test(c)).join(" ");
   if (data.attrName === "type" && data.attrValue.toLowerCase() !== "checkbox") data.keepAttr = false;
+  // Resolved before the URI check, which would read `C:/x.png` as an unknown scheme `c:`.
+  const path = node.nodeName === "IMG" && data.attrName === "src" && localPath(baseDir, data.attrValue);
+  if (path) {
+    data.attrValue = imageUrl(path);
+    data.forceKeepAttr = true;
+  }
 });
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   // The only input a document may hold is the task list's read-only checkbox.
@@ -41,8 +42,6 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.getAttribute("type") !== "checkbox") return node.remove();
     node.setAttribute("disabled", "");
   }
-  const src = node.nodeName === "IMG" && node.getAttribute("src");
-  if (src) node.setAttribute("src", resolve(src));
   const href = node.nodeName === "A" && node.getAttribute("href");
   if (href && !node.getAttribute("title")) node.setAttribute("title", href);
 });
