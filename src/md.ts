@@ -1,6 +1,5 @@
 import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
-import hljs from "highlight.js/lib/common";
 
 export type Heading = { level: number; text: string; id: string; line: number };
 
@@ -57,10 +56,8 @@ md.renderer.rules.fence = (tokens, i, _o, _e, self) => {
   const t = tokens[i];
   const lang = t.info.trim().split(/\s+/)[0];
   if (lang === "mermaid") return `<div class="mermaid"${self.renderAttrs(t)}>${esc(t.content)}</div>\n`;
-  const code = hljs.getLanguage(lang)
-    ? hljs.highlight(t.content, { language: lang, ignoreIllegals: true }).value
-    : esc(t.content);
-  return `<pre${self.renderAttrs(t)}><code class="hljs${lang ? ` language-${esc(lang)}` : ""}">${code}</code></pre>\n`;
+  // Plain here; the preview colours the block once its grammar is loaded.
+  return `<pre${self.renderAttrs(t)}><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(t.content)}</code></pre>\n`;
 };
 
 // Raw HTML keeps its own attributes; markers before and after carry its source lines.

@@ -13,7 +13,6 @@
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "6.13.1",
-    "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
@@ -22,10 +21,10 @@
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "codemirror": "^6.0.2",
     "dompurify": "^3.5.1",
-    "highlight.js": "^11.12.0",
     "markdown-it": "^15.0.3",
     "markdown-it-task-lists": "^2.1.1",
-    "mermaid": "^12.4.1"
+    "mermaid": "^12.4.1",
+    "shiki": "^4.6.1"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",

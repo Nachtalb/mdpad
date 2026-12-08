@@ -26,9 +26,9 @@ test("headings", () => {
 
 test("fences", () => {
   const { html } = render("```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```\n\n```\n<x>\n```");
-  assert.ok(html.includes('class="hljs language-js"') && html.includes('<span class="hljs-keyword">const</span>'), html);
+  assert.ok(html.includes('<code class="language-js">const a = 1;\n</code>'), html);
   assert.ok(html.includes('<div class="mermaid" data-line="4" data-line-end="7">graph TD; A--&gt;B\n</div>'), html);
-  assert.ok(html.includes('<code class="hljs">&lt;x&gt;\n</code>'), html);
+  assert.ok(html.includes('<code>&lt;x&gt;\n</code>'), html);
 });
 
 test("table alignment as align attributes", () => {

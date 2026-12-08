@@ -59,6 +59,7 @@ try {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
     await chooser.setFiles(fixture);
     await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 2, null, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector("#mdpad-content pre:not(:has(.sk))"), null, { timeout: 30000 });
     await page.evaluate(() => T.frames(3));
   };
   await page.click(".cm-content");
@@ -152,12 +153,12 @@ try {
   // 3. Rendering, TOC, views, PDF
   const render = await page.evaluate(() => ({
     mermaidSvgs: document.querySelectorAll("#mdpad-content .mermaid svg").length,
-    hljsSpans: document.querySelectorAll("#mdpad-content pre code [class^='hljs-']").length,
+    shikiSpans: document.querySelectorAll("#mdpad-content pre code .sk").length,
     dataImage: document.querySelector("#mdpad-content img[src^='data:']")?.naturalWidth ?? 0,
     headings: [...document.querySelectorAll("#mdpad-content :is(h1,h2,h3,h4,h5,h6)")].map((h) => h.textContent),
   }));
   check(render.mermaidSvgs === 2, "both mermaid diagrams rendered an <svg>", render.mermaidSvgs);
-  check(render.hljsSpans > 20, "code blocks carry hljs spans", render.hljsSpans);
+  check(render.shikiSpans > 20, "code blocks carry highlighted spans", render.shikiSpans);
   check(render.dataImage > 0, "inline data: image loaded (naturalWidth)", render.dataImage);
   await page.keyboard.press("Control+Shift+O");
   await page.evaluate(() => T.frames(3));
@@ -205,6 +206,68 @@ try {
     { chars: text.length, status },
   );
   await page.keyboard.press("Control+Backslash");
+
+  // Code highlighting in both panes
+  const fenceColours = () =>
+    page.evaluate(async () => {
+      const v = T.view();
+      const doc = T.doc();
+      const texts = (els) => els.flatMap((el) => {
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const r = [];
+        for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim()) r.push(n);
+        return r;
+      });
+      const colour = (n) => getComputedStyle(n.parentElement).color;
+      const out = {};
+      for (const lang of ["js", "python", "rust", "json", "bash", "mermaid"]) {
+        const at = doc.indexOf("```" + lang + "\n");
+        const first = v.state.doc.lineAt(at).number + 1;
+        const last = first + doc.slice(at).split("\n").slice(1).findIndex((l) => l.startsWith("```")) - 1;
+        T.ed().scrollTop = T.lineTop(first - 2);
+        await T.frames(4);
+        await T.wait(80);
+        const lines = [];
+        for (let l = first; l <= last; l++) {
+          const n = v.domAtPos(v.state.doc.line(l).from).node;
+          lines.push((n.nodeType === 3 ? n.parentElement : n).closest(".cm-line"));
+        }
+        const nodes = texts(lines);
+        const str = nodes.find((n) => n.textContent.includes("str"));
+        const pre = document.querySelector(`#mdpad-content pre code.language-${lang}`);
+        const pstr = pre && texts([pre]).find((n) => n.textContent.includes("str"));
+        out[lang] = { editor: new Set(nodes.map(colour)).size, preview: pre ? new Set(texts([pre]).map(colour)).size : "diagram", str: str && colour(str), previewStr: pstr && colour(pstr) };
+      }
+      return out;
+    });
+  await page.keyboard.press("Control+n");
+  await page.click(".cm-content");
+  const samples = {
+    js: 'const s = "str"; // note\nexport function add(a, b) { return a + b; }',
+    python: 'def f(x):\n    return "str" + str(x)  # note',
+    rust: 'fn main() {\n    let s = "str"; // note\n    println!("{}", s.len());\n}',
+    json: '{ "name": "str", "count": 3, "ok": true }',
+    bash: 'for f in *.md; do\n  echo "str $f" # note\ndone',
+    mermaid: "graph TD\n  A[Start] -->|label| B(End)",
+  };
+  await page.keyboard.insertText(`# Code\n\n${Object.entries(samples).map(([l, c]) => "```" + l + "\n" + c + "\n```\n").join("\n")}\nThe end.\n`);
+  await page.waitForFunction(() => document.querySelectorAll("#mdpad-content pre code .sk").length > 20 && document.querySelector(".mermaid svg"), null, { timeout: 30000 });
+  const light = await fenceColours();
+  check(Object.values(light).every((x) => x.editor >= 3), "editor fences js, python, rust, json, bash, mermaid show >= 3 colours", Object.fromEntries(Object.entries(light).map(([k, x]) => [k, x.editor])));
+  check(["js", "python", "rust", "json", "bash"].every((l) => light[l].str && light[l].str === light[l].previewStr && light[l].preview >= 3), "a string token has the same colour in editor and preview", light);
+  const jsPre = await page.evaluateHandle(() => document.querySelector("#mdpad-content pre code.language-js").parentElement);
+  await page.evaluate(() => { const v = T.view(); const end = v.state.doc.length - 1; v.dispatch({ changes: { from: end, insert: " typed" } }); });
+  await page.evaluate(() => T.frames(4));
+  const kept = await page.evaluate((pre) => pre.isConnected && pre === document.querySelector("#mdpad-content pre code.language-js").parentElement, jsPre);
+  await page.evaluate(() => { const v = T.view(); const end = v.state.doc.length - 7; v.dispatch({ changes: { from: end, to: end + 6 } }); });
+  check(kept, "typing elsewhere keeps the highlighted preview block node", kept);
+  await page.locator("#mdpad-toolbar button[aria-label='Dark theme']").click();
+  await page.evaluate(() => T.frames(4));
+  const darkColours = await fenceColours();
+  await page.locator("#mdpad-toolbar button[aria-label='Light theme']").click();
+  check(darkColours.js.str !== light.js.str && darkColours.js.previewStr !== light.js.previewStr && darkColours.js.str === darkColours.js.previewStr, "theme switch recolours code without a reload", [light.js.str, darkColours.js.str, darkColours.js.previewStr]);
+  await page.evaluate(() => { T.ed().scrollTop = 0; });
+  await page.evaluate(() => T.frames(4));
 
   // 2. Shortcuts, link paste, undo
   await page.keyboard.press("Control+n");
@@ -370,7 +433,7 @@ try {
   await page.keyboard.insertText(
     '<form action="https://example.com"><input type="submit" value="x"><button>y</button><select><option>z</option></select><textarea>t</textarea></form>\n\n' +
       '<iframe src="https://example.com"></iframe>\n\n<video src=x></video>\n\n' +
-      '<a href="x" target="_blank" onclick="1" style="position:fixed" class="cm-content hljs-string">k</a>\n\n<div style="position:fixed;inset:0">cover</div>\n\n' +
+      '<a href="x" target="_blank" onclick="1" style="position:fixed" class="cm-content language-x">k</a>\n\n<div style="position:fixed;inset:0">cover</div>\n\n' +
       "<details><summary>s</summary>body</details>\n\n<kbd>Ctrl</kbd> <sub>2</sub> <img src=\"a.png\" width=\"100\">\n\n- [x] done\n\n" +
       "| l | r |\n| :-- | --: |\n| 1 | 2 |\n\n```js\nconst a = 1;\n```\n",
   );
@@ -378,7 +441,9 @@ try {
   const html = await page.evaluate(() => {
     const c = document.getElementById("mdpad-content");
     const n = (s) => c.querySelectorAll(s).length;
-    const attrs = [...c.querySelectorAll("*")].flatMap((e) => [...e.attributes].map((a) => a.name)).filter((a) => a === "style" || a === "target" || a.startsWith("on"));
+    // Code colours are the app's own spans, carrying nothing but Shiki's colour variables.
+    const own = (e, a) => a === "style" && e.matches("pre code span.sk") && /^(--shiki-[\w-]+:[^;]+;?\s*)+$/.test(e.getAttribute("style"));
+    const attrs = [...c.querySelectorAll("*")].flatMap((e) => [...e.attributes].filter((a) => !own(e, a.name)).map((a) => a.name)).filter((a) => a === "style" || a === "target" || a.startsWith("on"));
     return {
       banned: Object.fromEntries(["form", "input:not([type=checkbox])", "button", "select", "textarea", "iframe", "video"].map((s) => [s, n(s)])),
       badAttrs: attrs,
@@ -388,7 +453,7 @@ try {
     };
   });
   check(
-    Object.values(html.banned).every((v) => v === 0) && html.badAttrs.length === 0 && html.linkClass === "hljs-string" &&
+    Object.values(html.banned).every((v) => v === 0) && html.badAttrs.length === 0 && html.linkClass === "language-x" &&
       Object.values(html.kept).every((v) => v > 0) && html.text,
     "HTML whitelist: no controls, embeds, style/on*/target; details, kbd, sub, img, checkbox, aligned table, code kept",
     html,

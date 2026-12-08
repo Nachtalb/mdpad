@@ -1,8 +1,8 @@
 import { minimalSetup } from "codemirror";
-import { Decoration, EditorView, WidgetType, keymap, lineNumbers, runScopeHandlers, type KeyBinding, type Panel, type ViewUpdate } from "@codemirror/view";
-import { EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, keymap, lineNumbers, runScopeHandlers, type KeyBinding, type Panel, type ViewUpdate } from "@codemirror/view";
+import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
-import { indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@codemirror/search";
 import { icon, type IconName } from "./icons.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
+import { langId, load, tokens } from "./highlight.ts";
 import {
   BOLD, CODE, ITALIC, STRIKE, codeBlock, fenceEnter, link, pasteLink, tableTab, toggleBlock, toggleInline, toggleTask,
   type Block, type Edit,
@@ -334,6 +334,71 @@ const textDrag = EditorView.domEventHandlers({
   },
 });
 
+// Colours the code inside fences with the preview's highlighter, after each edit settles.
+const recolour = StateEffect.define<null>();
+const marks = new Map<string, Decoration>();
+const mark = (style: string) => {
+  let m = marks.get(style);
+  if (!m) marks.set(style, (m = Decoration.mark({ class: "sk", attributes: { style } })));
+  return m;
+};
+const fenceColours = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    timer = 0;
+    view: EditorView;
+    constructor(view: EditorView) {
+      this.view = view;
+      this.decorations = this.build();
+    }
+    update(u: ViewUpdate) {
+      if (u.transactions.some((tr) => tr.effects.some((e) => e.is(recolour)))) this.decorations = this.build();
+      else if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
+        this.decorations = this.decorations.map(u.changes);
+        clearTimeout(this.timer);
+        this.timer = window.setTimeout(() => this.view.dispatch({ effects: recolour.of(null) }), 30);
+      }
+    }
+    destroy() {
+      clearTimeout(this.timer);
+    }
+    build() {
+      const { state } = this.view;
+      const b = new RangeSetBuilder<Decoration>();
+      let last = -1;
+      for (const { from, to } of this.view.visibleRanges)
+        syntaxTree(state).iterate({
+          from,
+          to,
+          enter: (n) => {
+            if (n.name !== "FencedCode") return;
+            const info = n.node.getChild("CodeInfo");
+            const text = n.node.getChild("CodeText");
+            const id = info && text && text.from > last && langId(state.sliceDoc(info.from, info.to));
+            if (!id || state.doc.lineAt(text.to).number - state.doc.lineAt(text.from).number > 2000) return false;
+            last = text.from;
+            const lines = tokens(state.sliceDoc(text.from, text.to), id);
+            if (!lines) {
+              void load(id).then(() => this.view.dispatch({ effects: recolour.of(null) }));
+              return false;
+            }
+            let pos = text.from;
+            for (const line of lines) {
+              for (const t of line) {
+                if (t.style && t.content) b.add(pos, pos + t.content.length, mark(t.style));
+                pos += t.content.length;
+              }
+              pos++;
+            }
+            return false;
+          },
+        });
+      return b.finish();
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
   { tag: t.heading2, fontSize: "1.4em", fontWeight: "700" },
@@ -365,6 +430,8 @@ const theme = EditorView.theme({
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 12px", fontSize: "0.85em" },
   ".cm-dropCaret": { borderLeft: "2px solid var(--link)", marginLeft: "-1px", marginRight: "-1px" },
   ".cm-cursor": { borderLeftColor: "var(--fg)" },
+  // Fence colours come from the outer token mark, not the Markdown monospace style inside it.
+  ".sk *": { color: "inherit" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
     backgroundColor: "var(--sel)",
   },
@@ -402,7 +469,8 @@ export function createEditor(
     closeBrackets(),
     search({ top: true, createPanel: findPanel }),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage, codeLanguages: languages }),
+    markdown({ base: markdownLanguage }),
+    fenceColours,
     EditorView.updateListener.of((u) => {
       if (u.docChanged) onChange();
       if (u.heightChanged || u.geometryChanged) onLayout();
