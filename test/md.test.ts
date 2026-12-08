@@ -89,6 +89,10 @@ test("linkTarget", () => {
     ["/d", "file:///etc/passwd", "none "],
     ["/d", "//host/x", "none "],
     ["/d", "ftp://x.org/a", "none "],
+    ["/d", "img/a%20b.png", "file /d/img/a b.png"],
+    ["C:\\doc", "C:/Users/n/One Drive/s 1.png", "file C:/Users/n/One Drive/s 1.png"],
+    ["/d", "https://x.org/i.png", "external https://x.org/i.png"],
+    ["/d", "data:image/png;base64,AA", "none "],
   ] as const) {
     const t = linkTarget(dir, href);
     eq(`${t.kind} ${t.target}`, want, `${dir} + ${href}`);

@@ -248,6 +248,17 @@ try {
   await page.keyboard.insertText("![](C:/a b/c.png)\n\n![](C:\\a b\\c.png)\n\n![](/abs/x.png)\n\n![](rel/x.png)\n");
   await page.evaluate(() => T.frames(4));
   const srcs = await page.evaluate(() => [...document.querySelectorAll("#mdpad-content img")].map((i) => i.getAttribute("src")));
+  const imgClick = await page.evaluate(async () => {
+    const opened = [];
+    const orig = window.open;
+    window.open = (u) => opened.push(u);
+    const imgs = [...document.querySelectorAll("#mdpad-content img")];
+    imgs.forEach((i) => i.click());
+    window.open = orig;
+    return { titles: imgs.map((i) => i.title), cursor: getComputedStyle(imgs[0]).cursor, opened, href: location.href };
+  });
+  check(imgClick.titles[0] === "C:/a b/c.png" && imgClick.cursor === "pointer" && imgClick.opened.length === 0 && imgClick.href === href0,
+    "images: title is the path, pointer cursor, a click on a local image does not navigate", imgClick);
   check(srcs.length === 4 && srcs.every((s) => s && /^(C:\/a(%20| )b\/c\.png|\/abs\/x\.png|rel\/x\.png)$/.test(s)), "absolute Windows, absolute and relative image paths keep a src", srcs);
 
   // Text drag with real mouse events

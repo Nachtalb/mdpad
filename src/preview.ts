@@ -24,12 +24,23 @@ const PURIFY = {
 // Classes the task-list plugin, code blocks and the mermaid placeholder emit; no app class can be borrowed.
 const CLASS = /^(hljs\S*|\S+_|language-\S+|task-list-item|task-list-item-checkbox|contains-task-list|mermaid|line)$/;
 
+const decoded = (s: string) => {
+  try {
+    return decodeURI(s);
+  } catch {
+    return s;
+  }
+};
+// An image's source as written, so a click can open the original and not the asset URL.
+const sources = new WeakMap<Element, string>();
+
 DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   // Heading ids are anchors; they cannot clobber document properties.
   if (data.attrName === "id" && /^H[1-6]$/.test(node.nodeName)) data.forceKeepAttr = true;
   if (data.attrName === "class") data.attrValue = data.attrValue.split(/\s+/).filter((c) => CLASS.test(c)).join(" ");
   if (data.attrName === "type" && data.attrValue.toLowerCase() !== "checkbox") data.keepAttr = false;
   // Resolved before the URI check, which would read `C:/x.png` as an unknown scheme `c:`.
+  if (node.nodeName === "IMG" && data.attrName === "src") sources.set(node, data.attrValue);
   const path = node.nodeName === "IMG" && data.attrName === "src" && localPath(baseDir, data.attrValue);
   if (path) {
     data.attrValue = imageUrl(path);
@@ -41,6 +52,11 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   if (node.nodeName === "INPUT") {
     if (node.getAttribute("type") !== "checkbox") return node.remove();
     node.setAttribute("disabled", "");
+  }
+  const src = sources.get(node);
+  if (src && node.hasAttribute("src")) {
+    node.setAttribute("data-src", src);
+    if (!node.getAttribute("title")) node.setAttribute("title", node.getAttribute("alt") || decoded(src));
   }
   const href = node.nodeName === "A" && node.getAttribute("href");
   if (href && !node.getAttribute("title")) node.setAttribute("title", href);

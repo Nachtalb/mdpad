@@ -270,13 +270,15 @@ window.addEventListener("afterprint", () => {
 });
 
 content.addEventListener("click", (e) => {
-  const a = (e.target as Element).closest("a");
-  const href = a?.getAttribute("href");
-  if (!a || !href) return;
+  const el = e.target as HTMLElement;
+  const a = el.closest("a");
+  const href = a ? a.getAttribute("href") : el.nodeName === "IMG" && el.dataset.src;
+  if (!href) return;
   e.preventDefault();
   const { kind, target } = linkTarget(base(), href);
   if (kind === "external") shell.openExternal(target);
   else if (kind === "file") void shell.openPath(target);
+  else if (kind === "document" && !a) void shell.openPath(target);
   else if (kind === "document")
     shell.readFile(target).then((text) => openDoc({ path: target, text }), () => {});
   else if (kind === "anchor") {
