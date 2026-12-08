@@ -287,7 +287,10 @@ body {
 }
 
 .markdown .task-list-item-checkbox {
-  margin: 0 0.3em 0 -1.4em;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: -0.15em;
 }
 
 .markdown a {
