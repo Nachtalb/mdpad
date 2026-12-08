@@ -2,6 +2,7 @@ import "./style.css";
 import { actions, createEditor, run, type Action } from "./editor.ts";
 import { renderPreview } from "./preview.ts";
 import { openExternal } from "./shell.ts";
+import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
 const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
 const content = $("content");
@@ -53,6 +54,7 @@ function setMode(m: Mode) {
   document.body.dataset.view = m;
   localStorage.setItem("mdpad.view", m);
   viewButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(modes[i] === m)));
+  syncSoon();
   if (m === "preview") preview.focus({ preventScroll: true });
   else view.focus();
 }
@@ -89,6 +91,51 @@ function schedule() {
   requestAnimationFrame(() => {
     queued = false;
     renderPreview(content, view.state.doc.toString(), document.documentElement.dataset.theme === "dark", schedule);
+    syncSoon();
+  });
+}
+
+let anchors: Anchor[] = [];
+let driver: "editor" | "preview" = "editor";
+
+function lineY(line: number, bottom = false) {
+  const doc = view.state.doc;
+  const b = view.lineBlockAt(doc.line(Math.min(Math.max(line, 0) + 1, doc.lines)).from);
+  const off = view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
+  return (bottom ? b.bottom : b.top) + off;
+}
+
+function buildSync() {
+  const ed = view.scrollDOM;
+  anchors = [];
+  if (mode !== "split") return;
+  const pr = preview.getBoundingClientRect().top - preview.scrollTop;
+  const raw: Anchor[] = [];
+  for (const el of content.querySelectorAll<HTMLElement>("[data-line]")) {
+    if (!el.offsetParent) continue;
+    const r = el.getBoundingClientRect();
+    const a = +el.dataset.line!;
+    const b = +(el.dataset.lineEnd ?? a + 1);
+    raw.push([lineY(a), r.top - pr]);
+    if (b - a > 1) raw.push([lineY(b - 1, true), r.bottom - pr]);
+  }
+  anchors = buildAnchors(raw, ed.scrollHeight - ed.clientHeight, preview.scrollHeight - preview.clientHeight);
+}
+
+function follow() {
+  if (!anchors.length) return;
+  if (driver === "editor") preview.scrollTop = mapScroll(anchors, view.scrollDOM.scrollTop, true);
+  else view.scrollDOM.scrollTop = mapScroll(anchors, preview.scrollTop, false);
+}
+
+let syncQueued = false;
+function syncSoon() {
+  if (syncQueued) return;
+  syncQueued = true;
+  requestAnimationFrame(() => {
+    syncQueued = false;
+    buildSync();
+    follow();
   });
 }
 
@@ -102,7 +149,16 @@ content.addEventListener("click", (e) => {
   if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
 });
 
-const view = createEditor(editorPane, schedule);
+const view = createEditor(editorPane, schedule, syncSoon);
+for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as const) {
+  for (const ev of ["wheel", "pointerdown", "keydown", "touchstart"])
+    el.addEventListener(ev, () => (driver = who), { capture: true, passive: true });
+  // Only the driving pane's scroll moves the other one, so the follower never drives back.
+  el.addEventListener("scroll", () => driver === who && follow(), { passive: true });
+}
+content.addEventListener("load", syncSoon, true);
+new ResizeObserver(syncSoon).observe(content);
+new ResizeObserver(syncSoon).observe(view.contentDOM);
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
 schedule();

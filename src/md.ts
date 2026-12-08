@@ -34,6 +34,10 @@ md.core.ruler.push("mdpad", (state) => {
   const id = slugger();
   const headings: Heading[] = [];
   state.tokens.forEach((t, i) => {
+    if (t.map && t.nesting !== -1) {
+      t.attrSet("data-line", String(t.map[0]));
+      t.attrSet("data-line-end", String(t.map[1]));
+    }
     if (t.type !== "heading_open") return;
     const text = inlineText(state.tokens[i + 1]);
     const h = { level: +t.tag[1], text, id: id(text), line: t.map![0] };
@@ -51,6 +55,12 @@ md.renderer.rules.fence = (tokens, i, _o, _e, self) => {
     ? hljs.highlight(t.content, { language: lang, ignoreIllegals: true }).value
     : esc(t.content);
   return `<pre${self.renderAttrs(t)}><code class="hljs${lang ? ` language-${esc(lang)}` : ""}">${code}</code></pre>\n`;
+};
+
+// Raw HTML keeps its own attributes; markers before and after carry its source lines.
+md.renderer.rules.html_block = (tokens, i) => {
+  const [a, b] = tokens[i].map!;
+  return `<div class="line" data-line="${a}"></div>${tokens[i].content}<div class="line" data-line="${b}"></div>`;
 };
 
 export function render(src: string): { html: string; headings: Heading[] } {

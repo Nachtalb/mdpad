@@ -103,7 +103,7 @@ const pasteHandler = EditorView.domEventHandlers({
   },
 });
 
-export function createEditor(parent: HTMLElement, onChange: () => void): EditorView {
+export function createEditor(parent: HTMLElement, onChange: () => void, onLayout: () => void): EditorView {
   return new EditorView({
     parent,
     state: EditorState.create({
@@ -118,7 +118,10 @@ export function createEditor(parent: HTMLElement, onChange: () => void): EditorV
         search({ top: true }),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage, codeLanguages: languages }),
-        EditorView.updateListener.of((u) => u.docChanged && onChange()),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) onChange();
+          if (u.heightChanged || u.geometryChanged) onLayout();
+        }),
       ],
     }),
   });
