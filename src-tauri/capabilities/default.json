@@ -11,6 +11,7 @@
     "dialog:allow-message",
     "allow-read-file",
     "allow-write-file",
+    "allow-write-image",
     "allow-initial-file",
     "allow-print"
   ]

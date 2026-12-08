@@ -20,6 +20,10 @@ export function openExternal(url: string) {
 export const readFile = (path: string): Promise<string> =>
   tauri ? invoke("read_file", { path }) : fetch(path).then((r) => r.text());
 
+export const canWriteImages = tauri;
+export const writeImage = (path: string, data: Uint8Array): Promise<void> =>
+  invoke("write_image", { path, data: Array.from(data) });
+
 export const initialFile = (): Promise<string | null> => (tauri ? invoke("initial_file") : Promise.resolve(null));
 
 export async function openFile(): Promise<Doc | null> {
@@ -81,11 +85,14 @@ export function onClose(dirty: () => boolean, guard: () => Promise<boolean>) {
   else window.addEventListener("beforeunload", (e) => dirty() && e.preventDefault());
 }
 
-export function onDrop(cb: (doc: Doc) => void) {
+export function onDrop(cb: (doc: Doc) => void, link: (paths: string[], x: number, y: number) => void) {
   if (tauri) {
     void getCurrentWebview().onDragDropEvent(async (e) => {
-      const path = e.payload.type === "drop" ? e.payload.paths.find(isMd) : undefined;
+      if (e.payload.type !== "drop") return;
+      const { paths, position } = e.payload;
+      const path = paths.length === 1 ? paths.find(isMd) : undefined;
       if (path) cb({ path, text: await readFile(path) });
+      else if (paths.length) link(paths, position.x / devicePixelRatio, position.y / devicePixelRatio);
     });
     return;
   }

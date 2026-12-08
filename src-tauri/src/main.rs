@@ -22,6 +22,17 @@ fn write_file(path: String, text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn write_image(path: String, data: Vec<u8>) -> Result<(), String> {
+    use std::io::Write;
+    let p = Path::new(&path);
+    std::fs::create_dir_all(p.parent().ok_or("not a file path")?).map_err(|e| e.to_string())?;
+    // create_new: a pasted image never replaces an existing file.
+    std::fs::File::create_new(p)
+        .and_then(|mut f| f.write_all(&data))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn initial_file() -> Option<String> {
     let arg = std::env::args_os().nth(1)?;
     Some(
@@ -66,6 +77,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             read_file,
             write_file,
+            write_image,
             initial_file,
             print
         ])
@@ -75,6 +87,21 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn write_image_creates_dir_and_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("mdpad-img-{}", std::process::id()));
+        let p = dir
+            .join("images")
+            .join("a.png")
+            .to_string_lossy()
+            .into_owned();
+        super::write_image(p.clone(), vec![1, 2, 3]).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), [1, 2, 3]);
+        assert!(super::write_image(p.clone(), vec![9]).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), [1, 2, 3]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn write_file_replaces_without_leftovers() {
         let dir = std::env::temp_dir().join(format!("mdpad-test-{}", std::process::id()));

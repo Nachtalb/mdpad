@@ -2,7 +2,7 @@ import "./style.css";
 import { EditorView } from "@codemirror/view";
 import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
 import { icon, sprite, type IconName } from "./icons.ts";
-import type { Heading } from "./md.ts";
+import { linkPath, type Heading } from "./md.ts";
 import { mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
@@ -57,6 +57,38 @@ async function saveDoc(as = false): Promise<boolean> {
     return false;
   }
 }
+
+// A pasted image is stored in images/ beside the document and linked relatively.
+async function pasteImage(file: File) {
+  try {
+    if (!path && !(await saveDoc(true))) return;
+    const sep = path!.includes("\\") ? "\\" : "/";
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+    const ext = file.type.slice(6).replace("jpeg", "jpg").replace(/\+.*/, "");
+    const name = `${fileName().replace(/\.[^.]*$/, "")}-${stamp}.${ext}`;
+    const dir = path!.slice(0, path!.lastIndexOf(sep));
+    await shell.writeImage([dir, "images", name].join(sep), new Uint8Array(await file.arrayBuffer()));
+    const { from } = view.state.selection.main;
+    view.dispatch({
+      ...view.state.replaceSelection(`![](images/${encodeURI(name)})`),
+      selection: { anchor: from + 2 },
+      userEvent: "input.paste",
+    });
+  } catch (e) {
+    await shell.fail(`Could not paste the image: ${e}`);
+  }
+}
+editorPane.addEventListener(
+  "paste",
+  (e) => {
+    const img = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    if (!img || !shell.canWriteImages) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void pasteImage(img);
+  },
+  true,
+);
 
 async function guard(): Promise<boolean> {
   if (!dirty) return true;
@@ -396,7 +428,21 @@ updateTitle();
 updateStatus();
 schedule();
 shell.onClose(() => dirty, guard);
-shell.onDrop((doc) => void openDoc(doc));
+shell.onDrop(
+  (doc) => void openDoc(doc),
+  (paths, x, y) => {
+    const at = view.posAtCoords({ x, y }) ?? view.state.selection.main.head;
+    const text = paths
+      .map((p) => {
+        const name = p.split(/[\\/]/).pop()!;
+        const img = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name);
+        return `${img ? "!" : ""}[${img ? "" : name}](${linkPath(path, p)})`;
+      })
+      .join("\n");
+    view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.drop" });
+    view.focus();
+  },
+);
 shell
   .initialFile()
   .then(async (p) => p && load({ path: p, text: await shell.readFile(p) }))

@@ -3,6 +3,7 @@ fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "read_file",
         "write_file",
+        "write_image",
         "initial_file",
         "print",
     ]);
