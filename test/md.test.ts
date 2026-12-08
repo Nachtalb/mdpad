@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { localPath, render, slug, slugger } from "../src/md.ts";
+import { lenientPaths, linkPath, localPath, render, slug, slugger } from "../src/md.ts";
 
 const eq = (actual: unknown, expected: unknown, what: string) =>
   assert.deepEqual(actual, expected, `${what}\n  actual:   ${JSON.stringify(actual)}\n  expected: ${JSON.stringify(expected)}`);
@@ -66,4 +66,33 @@ test("local image paths", () => {
     [null, "a.png", null],
   ];
   for (const [dir, src, want] of cases) eq(localPath(dir, src), want, `${dir} + ${src}`);
+});
+
+test("linkPath", () => {
+  for (const [doc, target, want] of [
+    ["/home/a/doc/x.md", "/home/a/doc/img/p.png", "img/p.png"],
+    ["/home/a/doc/x.md", "/home/a/pic (1).png", "../pic%20%281%29.png"],
+    ["C:\\Users\\n\\doc\\x.md", "C:\\Users\\n\\Pictures\\a b.png", "../Pictures/a%20b.png"],
+    ["C:\\Users\\n\\x.md", "D:\\media\\a.png", "D:/media/a.png"],
+    ["/home/a/x.md", "/mnt/c/a.png", "/mnt/c/a.png"],
+    [null, "/home/a/p.png", "/home/a/p.png"],
+  ] as const) {
+    eq(linkPath(doc, target), want, `${doc} -> ${target}`);
+    eq(localPath(doc && doc.replace(/[\\/][^\\/]*$/, ""), want), target.replace(/\\/g, "/"), `round trip ${target}`);
+  }
+});
+
+test("lenientPaths", () => {
+  const win = "![test](C:\\Users\\nicko\\One Drive\\Screenshot 2026-12-08 160231.png)";
+  eq(lenientPaths(win), "![test](<C:/Users/nicko/One Drive/Screenshot 2026-12-08 160231.png>)", "windows path");
+  eq(/<img src="C:\/Users\/nicko\/One%20Drive\/Screenshot%202026-12-08%20160231.png" alt="test"/.test(render(win).html), true, render(win).html);
+  eq(lenientPaths("[a](my file.pdf) and [b](x.md)"), "[a](<my file.pdf>) and [b](x.md)", "spaced relative path");
+  for (const keep of [
+    '[a](https://x.y/a b)',
+    '[a](x.md "a title")',
+    "[a](x.md 'a title')",
+    "[a](<already here.md>)",
+    "```\n![a](C:\\x y.png)\n```",
+    "plain (a b) text",
+  ]) eq(lenientPaths(keep), keep, keep);
 });

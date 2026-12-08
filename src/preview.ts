@@ -18,6 +18,8 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   const src = node.nodeName === "IMG" && node.getAttribute("src");
   if (src) node.setAttribute("src", resolve(src));
+  const href = node.nodeName === "A" && node.getAttribute("href");
+  if (href && !node.getAttribute("title")) node.setAttribute("title", href);
 });
 
 const svgs = new Map<string, string>();

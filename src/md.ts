@@ -81,7 +81,33 @@ export function localPath(dir: string | null, src: string): string | null {
   return out.join("/");
 }
 
+// Link destination for a dropped file: relative to the document when they share a root.
+export function linkPath(docPath: string | null, target: string): string {
+  const t = target.replace(/\\/g, "/").split("/");
+  const d = docPath && /[\\/]/.test(docPath) ? docPath.replace(/\\/g, "/").split("/").slice(0, -1) : [];
+  let i = 0;
+  while (i < d.length && i < t.length - 1 && d[i] === t[i]) i++;
+  const rel = i < 2 ? t : [...Array(d.length - i).fill(".."), ...t.slice(i)];
+  return encodeURI(rel.join("/")).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
+}
+
+// Markdown ends a link destination at a space and eats backslashes, so a pasted
+// Windows or spaced path is rewritten to the <...> form. Line count stays the same.
+export function lenientPaths(src: string): string {
+  let fence = false;
+  return src
+    .split("\n")
+    .map((line) => {
+      if (/^ {0,3}(`{3,}|~{3,})/.test(line)) fence = !fence;
+      if (fence) return line;
+      return line.replace(/(\]\()([^()<>"'\n]*[\\ ][^()<>"'\n]*)(\))/g, (m, a, dest: string, b) =>
+        /^[a-z][a-z0-9+.-]+:/i.test(dest) || !dest.trim() ? m : `${a}<${dest.trim().replace(/\\/g, "/")}>${b}`,
+      );
+    })
+    .join("\n");
+}
+
 export function render(src: string): { html: string; headings: Heading[] } {
   const env = { headings: [] as Heading[] };
-  return { html: md.render(src, env), headings: env.headings };
+  return { html: md.render(lenientPaths(src), env), headings: env.headings };
 }
