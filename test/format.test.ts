@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOLD, CODE, ITALIC, STRIKE, codeBlock, link, pasteLink, tableTab, toggleBlock, toggleInline, toggleTask,
+  BOLD, CODE, ITALIC, STRIKE, codeBlock, link, pasteLink, tableTab, tidy, toggleBlock, toggleInline, toggleTask,
   type Block, type Edit,
 } from "../src/format.ts";
 
@@ -159,3 +159,16 @@ check("table shift-tab", tab(true), [
   ["| a | b |\n|---|---|\n| 1 | 2‸ |", "| a   | b   |\n| --- | --- |\n| «1»   | 2   |"],
   ["| a | b |\n|---|---|\n| ‸1 | 2 |", "| a   | «b»   |\n| --- | --- |\n| 1   | 2   |"],
 ]);
+
+test("tidy", () => {
+  const run = (d: string) => tidy(d).reduceRight((s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to), d);
+  for (const [input, want] of [
+    ["a  \nb\t \n\nc", "a\nb\n\nc\n"],
+    ["a\n\n\n  \n", "a\n"],
+    ["a\n", "a\n"],
+    ["  a b  ", "  a b\n"],
+    ["", ""],
+    [" \n ", " \n "],
+  ]) assert.equal(run(input), want, JSON.stringify(input));
+  assert.deepEqual(tidy("a\nb\n"), []);
+});

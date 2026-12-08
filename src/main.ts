@@ -5,6 +5,7 @@ import { icon, sprite, type IconName } from "./icons.ts";
 import type { Heading } from "./md.ts";
 import { mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
+import { tidy } from "./format.ts";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
 const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
@@ -42,6 +43,7 @@ function load(doc: shell.Doc) {
 
 async function saveDoc(as = false): Promise<boolean> {
   try {
+    view.dispatch({ changes: tidy(view.state.doc.toString()) });
     const text = view.state.doc.toString().replace(/\n/g, eol);
     const target = await shell.saveFile(as ? null : path, text, fileName().replace(/\.[^.]*$/, "") + ".md");
     if (!target) return false;

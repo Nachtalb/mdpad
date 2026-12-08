@@ -288,3 +288,12 @@ export function tableTab(doc: string, pos: number, back: boolean): Edit | null {
   const end = startOff + lines.slice(a, b + 1).join("\n").length;
   return { from: startOff, to: end, insert, anchor: off, head: off + sel };
 }
+
+// Applied on save: no trailing blanks on any line, exactly one newline at the end.
+export function tidy(doc: string): { from: number; to: number; insert: string }[] {
+  const end = doc.replace(/\s+$/, "").length;
+  const out: { from: number; to: number; insert: string }[] = [];
+  for (const m of doc.slice(0, end).matchAll(/[ \t]+$/gm)) out.push({ from: m.index, to: m.index + m[0].length, insert: "" });
+  if (end && doc.slice(end) !== "\n") out.push({ from: end, to: doc.length, insert: "\n" });
+  return out;
+}
