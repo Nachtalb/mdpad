@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { render, type Heading } from "./md.ts";
+import { localPath, render, type Heading } from "./md.ts";
 import { imageUrl } from "./shell.ts";
 
 let baseDir: string | null = null;
@@ -7,13 +7,8 @@ export const setBase = (filePath: string | null) =>
   (baseDir = filePath && /[\\/]/.test(filePath) ? filePath.replace(/[\\/][^\\/]*$/, "") : null);
 
 function resolve(src: string) {
-  if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src) && !/^[a-z]:[\\/]/i.test(src)) return src;
-  let path = src;
-  try {
-    path = decodeURI(src);
-  } catch {}
-  if (/^([\\/]|[a-z]:[\\/])/i.test(path)) return imageUrl(path);
-  return baseDir === null ? src : imageUrl(`${baseDir}/${path.replace(/^\.\//, "")}`);
+  const path = localPath(baseDir, src);
+  return path === null ? src : imageUrl(path);
 }
 
 DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {

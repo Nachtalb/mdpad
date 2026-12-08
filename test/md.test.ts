@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { render, slug, slugger } from "../src/md.ts";
+import { localPath, render, slug, slugger } from "../src/md.ts";
 
 const eq = (actual: unknown, expected: unknown, what: string) =>
   assert.deepEqual(actual, expected, `${what}\n  actual:   ${JSON.stringify(actual)}\n  expected: ${JSON.stringify(expected)}`);
@@ -51,4 +51,19 @@ test("source lines on nested blocks", () => {
 
 test("task lists", () => {
   assert.ok(render("- [x] done").html.includes('type="checkbox"'));
+});
+
+test("local image paths", () => {
+  const cases: [string | null, string, string | null][] = [
+    ["/home/u/docs", "img/a.png", "/home/u/docs/img/a.png"],
+    ["/home/u/docs", "./a%20b.png", "/home/u/docs/a b.png"],
+    ["/home/u/docs", "../icons/a.png", "/home/u/icons/a.png"],
+    ["/home/u/docs", "/abs/a.png", "/abs/a.png"],
+    ["C:\\Users\\u\\docs", "..\\pics\\a.png", "C:/Users/u/pics/a.png"],
+    ["C:\\Users\\u\\docs", "D:\\x.png", "D:/x.png"],
+    ["/home/u", "https://x.org/a.png", null],
+    ["/home/u", "data:image/png;base64,AA", null],
+    [null, "a.png", null],
+  ];
+  for (const [dir, src, want] of cases) eq(localPath(dir, src), want, `${dir} + ${src}`);
 });

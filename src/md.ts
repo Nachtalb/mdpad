@@ -63,6 +63,24 @@ md.renderer.rules.html_block = (tokens, i) => {
   return `<div class="line" data-line="${a}"></div>${tokens[i].content}<div class="line" data-line="${b}"></div>`;
 };
 
+// Absolute, `..`-free path of a local image (the asset scope rejects `..`); null for URLs.
+export function localPath(dir: string | null, src: string): string | null {
+  if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src) && !/^[a-z]:[\\/]/i.test(src)) return null;
+  let path = src;
+  try {
+    path = decodeURI(src);
+  } catch {}
+  if (!/^([\\/]|[a-z]:[\\/])/i.test(path)) {
+    if (dir === null) return null;
+    path = `${dir}/${path}`;
+  }
+  const out: string[] = [];
+  for (const part of path.split(/[\\/]+/))
+    if (part === "..") out.length > 1 && out.pop();
+    else if (part !== ".") out.push(part);
+  return out.join("/");
+}
+
 export function render(src: string): { html: string; headings: Heading[] } {
   const env = { headings: [] as Heading[] };
   return { html: md.render(src, env), headings: env.headings };
