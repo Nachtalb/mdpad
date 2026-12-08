@@ -500,6 +500,48 @@ body {
   }
 }
 
+#mdpad-about {
+  padding: 0;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#mdpad-about::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+
+#mdpad-about > div {
+  outline: none;
+  width: 340px;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+}
+
+#mdpad-about h2 {
+  margin: 8px 0 4px;
+  font-size: 20px;
+}
+
+#mdpad-about p {
+  margin: 4px 0;
+}
+
+#mdpad-about a {
+  color: var(--link);
+}
+
+#mdpad-about .credits {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .mdpad-ghost {
   position: fixed;
   top: 0;

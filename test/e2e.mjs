@@ -1,7 +1,7 @@
 // Chromium check of the built frontend: run `pnpm build` first, then `pnpm e2e [screenshot dir]`.
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -303,6 +303,20 @@ try {
     "theme: auto by default and follows the system live, cycles auto -> light -> dark, survives a reload",
     themeSteps,
   );
+
+  // About
+  const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+  await page.click("#mdpad-toolbar button[aria-label='About mdpad (F1)']");
+  const aboutOpen = await page.evaluate(() => ({ open: document.getElementById("mdpad-about").open, text: document.getElementById("mdpad-about").innerText }));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => T.frames(2));
+  const aboutClosed = await page.evaluate(() => ({ open: document.getElementById("mdpad-about").open, focus: document.activeElement.classList.contains("cm-content") }));
+  await page.keyboard.press("F1");
+  const f1 = await page.evaluate(() => document.getElementById("mdpad-about").open);
+  await page.mouse.click(5, 790);
+  const backdrop = await page.evaluate(() => document.getElementById("mdpad-about").open);
+  check(aboutOpen.open && aboutOpen.text.includes(`Version ${version}`) && !aboutClosed.open && aboutClosed.focus && f1 && !backdrop,
+    `About opens from the button and F1, shows version ${version}, Escape and a backdrop click close it`, { ...aboutOpen, aboutClosed, f1, backdrop });
 
   // 2. Shortcuts, link paste, undo
   await page.keyboard.press("Control+n");

@@ -6,6 +6,7 @@ import { linkPath, linkTarget, type Heading } from "./md.ts";
 import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
+import appIcon from "../src-tauri/icons/icon.svg?url";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
 const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
@@ -214,6 +215,7 @@ const groups: Tool[][] = [
     ["toc", "Table of contents", "Ctrl+Shift+O", () => setToc(!document.body.classList.contains("toc"))],
     ["pdf", "Print / save as PDF", "Ctrl+P", () => printPdf()],
     ["theme", "Theme", "", () => setTheme(themes[(themes.indexOf(theme) + 1) % 3]), "auto"],
+    ["about", "About mdpad", "F1", () => about.showModal()],
   ],
 ];
 const buttons: Record<string, HTMLButtonElement> = {};
@@ -233,7 +235,37 @@ for (const group of groups) {
   toolbar.append(g);
 }
 
+// ---- about
+
+const SOURCE = "https://github.com/Nachtalb/mdpad";
+const about = document.createElement("dialog");
+about.id = "mdpad-about";
+about.innerHTML = `<div tabindex="-1" autofocus>
+  <img src="${appIcon}" alt="" width="64" height="64">
+  <h2>mdpad</h2>
+  <p>Version ${__VERSION__}</p>
+  <p>Markdown editor</p>
+  <p>© Nachtalb · MIT License</p>
+  <p>Source: <a href="${SOURCE}">${SOURCE.slice(8)}</a></p>
+  <p class="credits">Includes CodeMirror (MIT), markdown-it (MIT), Shiki (MIT), Mermaid (MIT), DOMPurify (MPL-2.0 or Apache-2.0), Fluent UI System Icons (MIT) and Tauri (MIT or Apache-2.0).</p>
+</div>`;
+document.body.append(about);
+about.addEventListener("click", (e) => {
+  if (e.target === about) about.close();
+  if ((e.target as Element).closest("a")) {
+    e.preventDefault();
+    shell.openExternal(SOURCE);
+  }
+});
+// After the dialog's own focus restore, which would pick the toolbar button.
+about.addEventListener("close", () => requestAnimationFrame(() => view.focus()));
+
 window.addEventListener("keydown", (e) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    if (!about.open) about.showModal();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "\\" || e.code === "Backslash") setMode(modes[(modes.indexOf(mode) + 1) % 3]);

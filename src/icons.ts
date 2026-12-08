@@ -23,6 +23,7 @@ import panel from "./icons/ic_fluent_panel_left_20_regular.svg?raw";
 import pdf from "./icons/ic_fluent_document_pdf_20_regular.svg?raw";
 import moon from "./icons/ic_fluent_weather_moon_20_regular.svg?raw";
 import sun from "./icons/ic_fluent_weather_sunny_20_regular.svg?raw";
+import info from "./icons/ic_fluent_info_20_regular.svg?raw";
 import darkTheme from "./icons/ic_fluent_dark_theme_20_regular.svg?raw";
 import matchCase from "./icons/ic_fluent_text_change_case_20_regular.svg?raw";
 import wholeWord from "./icons/ic_fluent_text_whole_word_20_regular.svg?raw";
@@ -70,6 +71,7 @@ const ICONS = {
   toc: [panel, "blue"],
   pdf: [pdf, "red"],
   auto: [darkTheme, "teal"],
+  about: [info, "blue"],
   dark: [moon, "purple"],
   light: [sun, "orange"],
   matchCase: [matchCase, "blue"],
