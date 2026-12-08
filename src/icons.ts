@@ -23,6 +23,16 @@ import panel from "./icons/ic_fluent_panel_left_20_regular.svg?raw";
 import pdf from "./icons/ic_fluent_document_pdf_20_regular.svg?raw";
 import moon from "./icons/ic_fluent_weather_moon_20_regular.svg?raw";
 import sun from "./icons/ic_fluent_weather_sunny_20_regular.svg?raw";
+import matchCase from "./icons/ic_fluent_text_change_case_20_regular.svg?raw";
+import wholeWord from "./icons/ic_fluent_text_whole_word_20_regular.svg?raw";
+import regexp from "./icons/ic_fluent_text_period_asterisk_20_regular.svg?raw";
+import arrowUp from "./icons/ic_fluent_arrow_up_20_regular.svg?raw";
+import arrowDown from "./icons/ic_fluent_arrow_down_20_regular.svg?raw";
+import dismiss from "./icons/ic_fluent_dismiss_20_regular.svg?raw";
+import chevronRight from "./icons/ic_fluent_chevron_right_20_regular.svg?raw";
+import chevronDown from "./icons/ic_fluent_chevron_down_20_regular.svg?raw";
+import swap from "./icons/ic_fluent_arrow_swap_20_regular.svg?raw";
+import repeatAll from "./icons/ic_fluent_arrow_repeat_all_20_regular.svg?raw";
 
 const TONES = {
   blue: "#0078d4",
@@ -60,6 +70,16 @@ const ICONS = {
   pdf: [pdf, "red"],
   dark: [moon, "purple"],
   light: [sun, "orange"],
+  matchCase: [matchCase, "blue"],
+  wholeWord: [wholeWord, "teal"],
+  regexp: [regexp, "purple"],
+  findPrev: [arrowUp, "blue"],
+  findNext: [arrowDown, "blue"],
+  close: [dismiss, "red"],
+  expand: [chevronRight, "teal"],
+  collapse: [chevronDown, "teal"],
+  replace: [swap, "orange"],
+  replaceAll: [repeatAll, "orange"],
 } as const satisfies Record<string, readonly [string, keyof typeof TONES]>;
 
 export type IconName = keyof typeof ICONS;

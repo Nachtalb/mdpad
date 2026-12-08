@@ -250,6 +250,42 @@ try {
   const srcs = await page.evaluate(() => [...document.querySelectorAll("#mdpad-content img")].map((i) => i.getAttribute("src")));
   check(srcs.length === 4 && srcs.every((s) => s && /^(C:\/a(%20| )b\/c\.png|\/abs\/x\.png|rel\/x\.png)$/.test(s)), "absolute Windows, absolute and relative image paths keep a src", srcs);
 
+  // Find and replace bar
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("foo Foo foo bar\nfoo\n");
+  await caret(0);
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("foo");
+  const bar = () => page.evaluate(() => {
+    const f = document.querySelector(".mdpad-find");
+    const s = T.view().state.selection.main;
+    return { count: f?.querySelector(".count").textContent, sel: [s.from, s.to], replaceShown: !!f && getComputedStyle(f.querySelector(".replace")).display !== "none" };
+  });
+  const typed = await bar();
+  await page.keyboard.press("Enter");
+  const next1 = await bar();
+  await page.click(".mdpad-find [name=case]");
+  const cased = await bar();
+  await page.click(".mdpad-find [name=next]");
+  const next2 = await bar();
+  await page.click(".mdpad-find [name=prev]");
+  const prev = await bar();
+  check(typed.count === "? of 4" && next1.count === "1 of 4" && String(next1.sel) === "0,3", "Ctrl+F, typing counts matches, Enter selects the first", [typed, next1]);
+  check(cased.count.endsWith("of 3") && String(next2.sel) === "8,11" && String(prev.sel) === "0,3", "match case toggles the count, next/previous move the selection", [cased, next2, prev]);
+  await page.keyboard.press("Control+h");
+  const repl = await bar();
+  await page.keyboard.type("baz");
+  await page.click(".mdpad-find [name=all]");
+  const replaced = await doc();
+  const sizes = await page.evaluate(() => [...document.querySelectorAll(".mdpad-find input, .mdpad-find button")].map((e) => e.getBoundingClientRect().height));
+  await page.keyboard.press("Escape");
+  const closed = await page.evaluate(() => ({ panel: !!document.querySelector(".mdpad-find"), focus: document.activeElement.classList.contains("cm-content") }));
+  await page.keyboard.press("Control+z");
+  check(repl.replaceShown && replaced === "baz Foo baz bar\nbaz\n" && (await doc()) === "foo Foo foo bar\nfoo\n", "Ctrl+H shows replace, replace all, undo restores", [repl, replaced, await doc()]);
+  check(!closed.panel && closed.focus, "Escape closes the bar and focuses the editor", closed);
+  check(new Set(sizes).size === 1, "find bar inputs and buttons have one height", sizes);
+
   // 4. Sanitising
   await page.click(".cm-content");
   await page.keyboard.press("Control+a");

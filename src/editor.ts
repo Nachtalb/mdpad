@@ -1,11 +1,15 @@
 import { minimalSetup } from "codemirror";
-import { Decoration, EditorView, WidgetType, keymap, lineNumbers, type KeyBinding } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, keymap, lineNumbers, runScopeHandlers, type KeyBinding, type Panel, type ViewUpdate } from "@codemirror/view";
 import { EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
 import { indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { search, searchKeymap, openSearchPanel } from "@codemirror/search";
+import {
+  SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search,
+  searchKeymap, setSearchQuery,
+} from "@codemirror/search";
+import { icon, type IconName } from "./icons.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import {
@@ -84,11 +88,118 @@ const formatKeys: KeyBinding[] = [
     key: "Mod-h",
     run: (v) => {
       openSearchPanel(v);
-      v.dom.querySelector<HTMLInputElement>("input[name=replace]")?.focus();
+      const p = v.dom.querySelector(".mdpad-find");
+      if (p && !p.classList.contains("replacing")) p.querySelector<HTMLButtonElement>("[name=expand]")!.click();
+      p?.querySelector<HTMLInputElement>("input[name=replace]")!.focus();
       return true;
     },
   },
 ];
+
+const MAX_COUNT = 9999;
+// VS Code-like find bar: toggles and actions are icon buttons styled like the toolbar's.
+function findPanel(view: EditorView): Panel {
+  const dom = document.createElement("div");
+  dom.className = "mdpad-find";
+  const btn = (name: string, ic: IconName, label: string, toggle = false) =>
+    `<button type="button" name="${name}" title="${label}" aria-label="${label}"${toggle ? ' aria-pressed="false"' : ""}>${icon(ic)}</button>`;
+  dom.innerHTML =
+    `<div class="row">${btn("expand", "expand", "Toggle replace (Ctrl+H)")}` +
+    `<input name="search" main-field="true" placeholder="Find" aria-label="Find" spellcheck="false">` +
+    btn("case", "matchCase", "Match case (Alt+C)", true) + btn("word", "wholeWord", "Whole word (Alt+W)", true) +
+    btn("re", "regexp", "Regular expression (Alt+R)", true) +
+    `<span class="count"></span>${btn("prev", "findPrev", "Previous match (Shift+Enter)")}` +
+    `${btn("next", "findNext", "Next match (Enter)")}${btn("close", "close", "Close (Escape)")}</div>` +
+    `<div class="row replace"><input name="replace" placeholder="Replace" aria-label="Replace" spellcheck="false">` +
+    `${btn("one", "replace", "Replace (Enter)")}${btn("all", "replaceAll", "Replace all (Ctrl+Enter)")}</div>`;
+  const $ = <T extends Element>(s: string) => dom.querySelector<T>(s)!;
+  const find = $<HTMLInputElement>("input[name=search]");
+  const repl = $<HTMLInputElement>("input[name=replace]");
+  const pressed = (n: string) => $(`[name=${n}]`).getAttribute("aria-pressed") === "true";
+  const count = $<HTMLElement>(".count");
+  const expand = $<HTMLButtonElement>("[name=expand]");
+
+  const fill = (q: SearchQuery) => {
+    if (find.value !== q.search) find.value = q.search;
+    if (repl.value !== q.replace) repl.value = q.replace;
+    for (const [n, on] of [["case", q.caseSensitive], ["word", q.wholeWord], ["re", q.regexp]] as const)
+      $(`[name=${n}]`).setAttribute("aria-pressed", String(on));
+  };
+  const commit = () => {
+    const q = new SearchQuery({
+      search: find.value, replace: repl.value, caseSensitive: pressed("case"), wholeWord: pressed("word"), regexp: pressed("re"),
+    });
+    if (!q.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(q) });
+  };
+  const recount = () => {
+    const q = getSearchQuery(view.state);
+    const sel = view.state.selection.main;
+    let n = 0;
+    let at = 0;
+    if (q.valid) {
+      const it = q.getCursor(view.state);
+      for (let r = it.next(); !r.done && n < MAX_COUNT; r = it.next()) {
+        n++;
+        if (r.value.from === sel.from && r.value.to === sel.to) at = n;
+      }
+    }
+    const total = n >= MAX_COUNT ? `${MAX_COUNT}+` : String(n);
+    count.textContent = n ? `${at || "?"} of ${total}` : "No results";
+  };
+  const setReplacing = (on: boolean) => {
+    dom.classList.toggle("replacing", on);
+    expand.innerHTML = icon(on ? "collapse" : "expand");
+  };
+  const close = () => {
+    closeSearchPanel(view);
+    view.focus();
+  };
+  const actions: Record<string, () => unknown> = {
+    expand: () => setReplacing(!dom.classList.contains("replacing")),
+    prev: () => findPrevious(view),
+    next: () => findNext(view),
+    close,
+    one: () => replaceNext(view),
+    all: () => replaceAll(view),
+  };
+  dom.addEventListener("mousedown", (e) => (e.target as Element).closest("button") && e.preventDefault());
+  dom.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest("button");
+    if (!b) return;
+    if (b.hasAttribute("aria-pressed")) {
+      b.setAttribute("aria-pressed", String(!pressed(b.name)));
+      commit();
+    } else actions[b.name]?.();
+  });
+  dom.addEventListener("input", commit);
+  dom.addEventListener("keydown", (e) => {
+    const toggle = e.altKey && !e.ctrlKey && ({ c: "case", w: "word", r: "re" } as Record<string, string>)[e.key.toLowerCase()];
+    if (toggle) $<HTMLButtonElement>(`[name=${toggle}]`).click();
+    else if (e.key === "Escape") close();
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "h") {
+      setReplacing(true);
+      repl.select();
+    } else if (runScopeHandlers(view, e, "search-panel")) return;
+    else if (e.key === "Enter" && e.target === repl) (e.ctrlKey || e.metaKey ? replaceAll : replaceNext)(view);
+    else if (e.key === "Enter" && e.target === find) (e.shiftKey ? findPrevious : findNext)(view);
+    else return;
+    e.preventDefault();
+  });
+  fill(getSearchQuery(view.state));
+  return {
+    dom,
+    top: true,
+    mount() {
+      setReplacing(dom.classList.contains("replacing"));
+      recount();
+      find.select();
+    },
+    update(u: ViewUpdate) {
+      if (u.transactions.some((tr) => tr.effects.some((e) => e.is(setSearchQuery)))) fill(getSearchQuery(u.state));
+      if (u.docChanged || u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(setSearchQuery)))) recount();
+    },
+  };
+}
 
 let plain = false;
 const pasteHandler = EditorView.domEventHandlers({
@@ -190,26 +301,6 @@ const theme = EditorView.theme({
     backgroundColor: "var(--sel)",
   },
   ".cm-panels": { backgroundColor: "var(--chrome)", color: "var(--fg)", borderColor: "var(--border)" },
-  ".cm-panel.cm-search": { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "6px 34px 6px 12px", font: "13px system-ui, sans-serif" },
-  ".cm-panel.cm-search br": { flexBasis: "100%", height: "0" },
-  ".cm-panel.cm-search label": { display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "inherit", color: "var(--muted)" },
-  ".cm-panel.cm-search input[type=checkbox]": { margin: "0", accentColor: "var(--link)" },
-  ".cm-panel.cm-search .cm-textfield": {
-    margin: "0", padding: "4px 8px", width: "200px", font: "inherit", color: "var(--fg)",
-    backgroundColor: "var(--bg)", border: "1px solid var(--border)", borderRadius: "6px", outline: "none",
-  },
-  ".cm-panel.cm-search .cm-textfield:focus": { borderColor: "var(--link)" },
-  ".cm-panel.cm-search .cm-button": {
-    margin: "0", padding: "4px 10px", font: "inherit", color: "var(--fg)", cursor: "pointer",
-    backgroundColor: "var(--bg)", backgroundImage: "none", border: "1px solid var(--border)", borderRadius: "6px",
-  },
-  ".cm-panel.cm-search .cm-button:hover": { backgroundColor: "var(--hover)" },
-  ".cm-panel.cm-search .cm-button:active": { backgroundColor: "var(--pressed)", backgroundImage: "none" },
-  ".cm-panel.cm-search button[name=close]": {
-    top: "6px", right: "8px", width: "24px", height: "24px", padding: "0", fontSize: "18px", lineHeight: "1",
-    color: "var(--muted)", cursor: "pointer", borderRadius: "6px",
-  },
-  ".cm-panel.cm-search button[name=close]:hover": { backgroundColor: "var(--hover)", color: "var(--fg)" },
   ".cm-searchMatch-selected": { backgroundColor: "var(--sel)" },
   ".cm-searchMatch": { backgroundColor: "var(--match)" },
   ".cm-matchingBracket": { backgroundColor: "var(--sel)", outline: "none" },
@@ -241,7 +332,7 @@ export function createEditor(
     indentOnInput(),
     bracketMatching(),
     closeBrackets(),
-    search({ top: true }),
+    search({ top: true, createPanel: findPanel }),
     EditorView.lineWrapping,
     markdown({ base: markdownLanguage, codeLanguages: languages }),
     EditorView.updateListener.of((u) => {

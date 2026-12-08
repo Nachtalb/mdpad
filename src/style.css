@@ -103,7 +103,8 @@ body {
   border-radius: 7px;
 }
 
-#mdpad-toolbar button {
+#mdpad-toolbar button,
+.mdpad-find button {
   display: grid;
   place-items: center;
   width: 30px;
@@ -115,17 +116,71 @@ body {
   cursor: pointer;
 }
 
-#mdpad-toolbar button:hover:not(:disabled) {
+#mdpad-toolbar button:hover:not(:disabled),
+.mdpad-find button:hover:not(:disabled) {
   background: var(--hover);
 }
 
-#mdpad-toolbar button[aria-pressed="true"] {
+#mdpad-toolbar button[aria-pressed="true"],
+.mdpad-find button[aria-pressed="true"] {
   background: var(--pressed);
 }
 
-#mdpad-toolbar button:disabled {
+#mdpad-toolbar button:disabled,
+.mdpad-find button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+.mdpad-find {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px;
+  font: 13px system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mdpad-find .row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.mdpad-find .replace {
+  display: none;
+  padding-left: 31px;
+}
+
+.mdpad-find.replacing .replace {
+  display: flex;
+}
+
+.mdpad-find input {
+  width: 240px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mdpad-find input:focus {
+  border-color: var(--link);
+}
+
+.mdpad-find .count {
+  min-width: 76px;
+  padding: 0 6px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .icon {
