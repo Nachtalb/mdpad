@@ -46,6 +46,22 @@ body {
   flex: 1;
   min-width: 0;
   overflow: auto;
+  outline: none;
+}
+
+[data-view="split"] #mdpad-editor {
+  flex: 0 0 var(--split, 50%);
+}
+
+[data-view="editor"] #mdpad-preview,
+[data-view="editor"] #mdpad-divider,
+[data-view="preview"] #mdpad-editor,
+[data-view="preview"] #mdpad-divider {
+  display: none;
+}
+
+#mdpad-editor {
+  overflow: hidden;
 }
 
 #mdpad-editor .cm-editor {
@@ -57,8 +73,11 @@ body {
 }
 
 #mdpad-divider {
-  width: 1px;
-  background: var(--border);
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: var(--chrome);
+  border: solid var(--border);
+  border-width: 0 1px;
 }
 
 #mdpad-content {
