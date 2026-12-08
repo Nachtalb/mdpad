@@ -1,0 +1,255 @@
+// Chromium check of the built frontend: run `pnpm build` first, then `pnpm e2e [screenshot dir]`.
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:net";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+
+const root = new URL("..", import.meta.url).pathname;
+const fixture = join(root, "test/fixture.md");
+const shots = process.argv[2] ?? mkdtempSync(join(tmpdir(), "mdpad-e2e-"));
+const failures = [];
+const check = (ok, what, value) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${value === undefined ? "" : `: ${JSON.stringify(value)}`}`);
+  if (!ok) failures.push(what);
+};
+
+const port = await new Promise((r) => {
+  const s = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = s.address();
+    s.close(() => r(port));
+  });
+});
+const server = spawn(join(root, "node_modules/.bin/vite"), ["preview", "--port", String(port), "--strictPort"], {
+  cwd: root,
+  stdio: ["ignore", "pipe", "inherit"],
+});
+await new Promise((r) => server.stdout.on("data", (d) => String(d).includes(String(port)) && r()));
+const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("dialog", (d) => d.accept());
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForSelector(".cm-content");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  // The editor's EditorView, through CodeMirror's DOM back-reference (test-only).
+  await page.addScriptTag({
+    content: `
+      window.T = {
+        view: () => document.querySelector(".cm-content").cmTile.root.view,
+        ed: () => T.view().scrollDOM,
+        pv: () => document.getElementById("mdpad-preview"),
+        frames: (n = 2) => new Promise((r) => { const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); }),
+        wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+        lineTop(l) {
+          const v = T.view(), ed = v.scrollDOM;
+          return v.lineBlockAt(v.state.doc.line(l + 1).from).top + v.documentTop - ed.getBoundingClientRect().top + ed.scrollTop;
+        },
+        max: (el) => el.scrollHeight - el.clientHeight,
+        doc: () => T.view().state.doc.toString(),
+      };`,
+  });
+
+  const openFixture = async () => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await chooser.setFiles(fixture);
+    await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 2, null, { timeout: 30000 });
+    await page.evaluate(() => T.frames(3));
+  };
+  await page.click(".cm-content");
+  await openFixture();
+
+  // 1. Scroll sync
+  const sync = (width) =>
+    page.evaluate(async (width) => {
+      const ed = T.ed(), pv = T.pv();
+      const content = document.getElementById("mdpad-content");
+      const blocks = [...content.children].filter((e) => e.dataset.line && e.offsetParent);
+      const pick = Array.from({ length: 14 }, (_, i) => blocks[Math.floor((i * (blocks.length - 1)) / 13)]);
+      const rel = (el) => el.getBoundingClientRect().top - pv.getBoundingClientRect().top;
+      const out = { width, e2p: [], p2e: [], ends: {}, storm: {} };
+      for (const el of pick) {
+        const line = +el.dataset.line;
+        ed.dispatchEvent(new WheelEvent("wheel"));
+        // CodeMirror measures lines on first display, so settle the target position.
+        for (let k = 0; k < 3; k++) {
+          ed.scrollTop = T.lineTop(line);
+          await T.frames(3);
+        }
+        const err = rel(el);
+        out.e2p.push({ tag: el.tagName, line, err: +err.toFixed(1), previewAtMax: pv.scrollTop >= T.max(pv) - 1 });
+      }
+      for (const el of pick) {
+        const line = +el.dataset.line;
+        pv.dispatchEvent(new WheelEvent("wheel"));
+        pv.scrollTop += rel(el);
+        await T.frames(4);
+        const err = T.lineTop(line) - ed.scrollTop;
+        out.p2e.push({ tag: el.tagName, line, err: +err.toFixed(1), editorAtMax: ed.scrollTop >= T.max(ed) - 1 });
+      }
+      const both = () => [Math.round(ed.scrollTop), Math.round(pv.scrollTop), Math.round(T.max(ed)), Math.round(T.max(pv))];
+      ed.dispatchEvent(new WheelEvent("wheel"));
+      ed.scrollTop = 1e7;
+      await T.frames(4);
+      ed.scrollTop = 1e7;
+      await T.frames(4);
+      out.ends.editorMax = both();
+      ed.scrollTop = 0;
+      await T.frames(4);
+      out.ends.editorTop = both();
+      pv.dispatchEvent(new WheelEvent("wheel"));
+      pv.scrollTop = 1e7;
+      await T.frames(4);
+      out.ends.previewMax = both();
+      pv.scrollTop = 0;
+      await T.frames(4);
+      out.ends.previewTop = both();
+      let events = 0;
+      const count = () => events++;
+      ed.dispatchEvent(new WheelEvent("wheel"));
+      ed.scrollTop = T.lineTop(+pick[6].dataset.line);
+      await T.wait(300);
+      const a = [ed.scrollTop, pv.scrollTop];
+      ed.addEventListener("scroll", count);
+      pv.addEventListener("scroll", count);
+      await T.wait(300);
+      ed.removeEventListener("scroll", count);
+      pv.removeEventListener("scroll", count);
+      out.storm = { after300: a.map(Math.round), after600: [ed.scrollTop, pv.scrollTop].map(Math.round), eventsBetween: events };
+      return out;
+    }, width);
+
+  const syncErrors = [];
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => T.frames(4));
+    const r = await sync(width);
+    for (const [dir, rows, atMax] of [["editor->preview", r.e2p, "previewAtMax"], ["preview->editor", r.p2e, "editorAtMax"]]) {
+      const counted = rows.filter((x) => !(x[atMax] && x.err > 0));
+      const worst = Math.max(...counted.map((x) => Math.abs(x.err)));
+      syncErrors.push([width, dir, worst]);
+      check(counted.length >= 10 && worst <= 4, `${width}px ${dir}: ${counted.length} blocks, max |error| ${worst}px`, rows.map((x) => `${x.tag}@${x.line}:${x.err}`));
+    }
+    const [eMaxE, eMaxP, edMax, pvMax] = r.ends.editorMax;
+    const [pMaxE, pMaxP] = r.ends.previewMax;
+    check(eMaxE >= edMax - 1 && eMaxP >= pvMax - 1, `${width}px editor at max -> preview at max`, r.ends.editorMax);
+    check(pMaxE >= edMax - 1 && pMaxP >= pvMax - 1, `${width}px preview at max -> editor at max`, r.ends.previewMax);
+    check(r.ends.editorTop[0] === 0 && r.ends.editorTop[1] === 0, `${width}px editor at 0 -> preview at 0`, r.ends.editorTop);
+    check(r.ends.previewTop[0] === 0 && r.ends.previewTop[1] === 0, `${width}px preview at 0 -> editor at 0`, r.ends.previewTop);
+    check(
+      r.storm.eventsBetween === 0 && String(r.storm.after300) === String(r.storm.after600),
+      `${width}px stable 300 ms after one scroll`,
+      r.storm,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 3. Rendering, TOC, views, PDF
+  const render = await page.evaluate(() => ({
+    mermaidSvgs: document.querySelectorAll("#mdpad-content .mermaid svg").length,
+    hljsSpans: document.querySelectorAll("#mdpad-content pre code [class^='hljs-']").length,
+    dataImage: document.querySelector("#mdpad-content img[src^='data:']")?.naturalWidth ?? 0,
+    headings: [...document.querySelectorAll("#mdpad-content :is(h1,h2,h3,h4,h5,h6)")].map((h) => h.textContent),
+  }));
+  check(render.mermaidSvgs === 2, "both mermaid diagrams rendered an <svg>", render.mermaidSvgs);
+  check(render.hljsSpans > 20, "code blocks carry hljs spans", render.hljsSpans);
+  check(render.dataImage > 0, "inline data: image loaded (naturalWidth)", render.dataImage);
+  await page.keyboard.press("Control+Shift+O");
+  await page.evaluate(() => T.frames(3));
+  const tocTexts = await page.locator("#mdpad-toc button").allTextContents();
+  check(JSON.stringify(tocTexts) === JSON.stringify(render.headings), `TOC lists all ${render.headings.length} headings`, tocTexts.length);
+  for (const i of [5, 14, render.headings.length - 2]) {
+    await page.locator("#mdpad-toc button").nth(i).click();
+    await page.evaluate(() => T.frames(6));
+    const r = await page.evaluate((i) => {
+      const h = document.querySelectorAll("#mdpad-content :is(h1,h2,h3,h4,h5,h6)")[i];
+      return {
+        preview: +(h.getBoundingClientRect().top - T.pv().getBoundingClientRect().top).toFixed(1),
+        editor: +(T.lineTop(+h.dataset.line) - T.ed().scrollTop).toFixed(1),
+        active: document.querySelector("#mdpad-toc .active")?.textContent === h.textContent,
+      };
+    }, i);
+    check(Math.abs(r.preview) <= 4 && Math.abs(r.editor) <= 4 && r.active, `TOC click "${render.headings[i]}" puts it at the top of both panes`, r);
+  }
+  await page.screenshot({ path: join(shots, "split-light.png") });
+  await page.locator("#mdpad-toolbar button[aria-label='Dark theme']").click();
+  await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 2);
+  await page.evaluate(() => T.frames(4));
+  await page.screenshot({ path: join(shots, "split-dark.png") });
+  await page.locator("#mdpad-toolbar button[aria-label='Light theme']").click();
+
+  const widths = () => page.evaluate(() => ["editor", "preview"].map((i) => document.getElementById(`mdpad-${i}`).getBoundingClientRect().width > 0));
+  const views = [];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Control+Backslash");
+    views.push(String(await widths()));
+  }
+  check(String(views) === String(["false,true", "true,false", "true,true"]), "Ctrl+\\ cycles split -> preview -> editor -> split", views);
+  await page.keyboard.press("Control+Backslash");
+  await page.evaluate(() => T.frames(4));
+  await page.screenshot({ path: join(shots, "preview-only.png") });
+  await page.keyboard.press("Control+Backslash");
+
+  const pdf = join(shots, "print.pdf");
+  writeFileSync(pdf, await page.pdf({ format: "A4" }));
+  const text = execFileSync("pdftotext", [pdf, "-"], { encoding: "utf8" });
+  const status = await page.locator("#mdpad-status").innerText();
+  check(
+    text.includes("Section 4: overview") && text.includes("Numbered item 3 in section 2") && !text.includes("Ln ") && !text.includes(" words") && !text.includes("```"),
+    "PDF (print media, editor-only view) has preview text and no app chrome or editor text",
+    { chars: text.length, status },
+  );
+  await page.keyboard.press("Control+Backslash");
+
+  // 2. Shortcuts, link paste, undo
+  await page.keyboard.press("Control+n");
+  await page.click(".cm-content");
+  await page.keyboard.type("hello world");
+  const doc = () => page.evaluate(() => T.doc());
+  const caret = (from, to = from) => page.evaluate(([a, b]) => T.view().dispatch({ selection: { anchor: a, head: b } }), [from, to]);
+  await caret(2);
+  await page.keyboard.press("Control+b");
+  const bolded = await doc();
+  await page.keyboard.press("Control+z");
+  check(bolded === "**hello** world" && (await doc()) === "hello world", "Ctrl+B on a word without selection, undo restores", [bolded, await doc()]);
+  await caret(6, 11);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "https://example.com/x");
+    document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  const pasted = await doc();
+  await page.keyboard.press("Control+z");
+  check(pasted === "hello [world](https://example.com/x)" && (await doc()) === "hello world", "URL pasted onto a selection becomes a link, undo restores", [pasted, await doc()]);
+  await caret(1);
+  await page.keyboard.press("Control+k");
+  const linked = await doc();
+  const sel = await page.evaluate(() => { const s = T.view().state.selection.main; return T.doc().slice(s.from, s.to); });
+  await page.keyboard.press("Control+z");
+  check(linked === "[hello](url) world" && sel === "url" && (await doc()) === "hello world", "Ctrl+K links the word with url selected, undo restores", [linked, sel, await doc()]);
+
+  // 4. Sanitising
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText('<img src=x onerror="window.__xss=1">\n\n<script>window.__xss=1</script>\n\n[x](javascript:window.__xss=1)\n');
+  await page.evaluate(() => T.frames(4));
+  await page.locator("#mdpad-content a").first().click({ timeout: 1000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const xss = await page.evaluate(() => window.__xss);
+  check(xss === undefined, "hostile HTML does not run (window.__xss undefined)", xss ?? "undefined");
+  check(errors.length === 0, "no page errors", errors);
+  console.log(`scroll sync max |error| px: ${JSON.stringify(syncErrors)}`);
+  console.log(`screenshots: ${shots}`);
+} finally {
+  await browser.close();
+  server.kill();
+}
+if (failures.length) {
+  console.log(`${failures.length} check(s) failed`);
+  process.exit(1);
+}
+console.log("all checks passed");
