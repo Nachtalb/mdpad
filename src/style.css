@@ -290,3 +290,56 @@ body {
 .hljs-deletion { color: var(--err); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: bold; }
+
+@media print {
+  html,
+  body,
+  #mdpad-main,
+  #mdpad-preview {
+    display: block !important;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  #mdpad-toolbar,
+  #mdpad-status,
+  #mdpad-toc,
+  #mdpad-editor,
+  #mdpad-divider {
+    display: none !important;
+  }
+
+  #mdpad-content {
+    padding: 0;
+  }
+
+  .markdown pre,
+  .markdown tr,
+  .markdown img,
+  .markdown .mermaid {
+    break-inside: avoid;
+  }
+
+  .markdown pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown table {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .markdown th,
+  .markdown td {
+    overflow-wrap: anywhere;
+  }
+
+  .markdown .mermaid svg {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto;
+  }
+}

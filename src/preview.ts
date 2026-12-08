@@ -64,6 +64,8 @@ function mermaids(root: HTMLElement, dark: boolean, done: () => void) {
   }
 }
 
+export const mermaidIdle = () => queue;
+
 export function renderPreview(root: HTMLElement, src: string, dark: boolean, done: () => void): Heading[] {
   const { html, headings } = render(src);
   root.innerHTML = DOMPurify.sanitize(html, { FORBID_TAGS: ["style"] });

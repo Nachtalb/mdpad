@@ -2,7 +2,7 @@ import "./style.css";
 import { EditorView } from "@codemirror/view";
 import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
 import type { Heading } from "./md.ts";
-import { renderPreview, setBase } from "./preview.ts";
+import { mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
@@ -156,10 +156,18 @@ window.addEventListener("keydown", (e) => {
   else if (k === "n" && !e.shiftKey) fileActions[0][0]();
   else if (k === "o" && !e.shiftKey) void openDoc();
   else if (k === "s") void saveDoc(e.shiftKey);
+  else if (k === "p" && !e.shiftKey) void printPdf();
   else if (e.shiftKey && k === "o") setToc(!document.body.classList.contains("toc"));
   else return;
   e.preventDefault();
 });
+
+let printing = false;
+function renderNow() {
+  const dark = document.documentElement.dataset.theme === "dark" && !printing;
+  buildToc(renderPreview(content, view.state.doc.toString(), dark, schedule));
+  syncSoon();
+}
 
 let queued = false;
 function schedule() {
@@ -167,11 +175,28 @@ function schedule() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const heads = renderPreview(content, view.state.doc.toString(), document.documentElement.dataset.theme === "dark", schedule);
-    buildToc(heads);
-    syncSoon();
+    renderNow();
   });
 }
+
+// Diagrams print in light colours, so render them light before the print dialog snapshots the page.
+async function printPdf() {
+  printing = true;
+  renderNow();
+  await mermaidIdle();
+  renderNow();
+  await shell.print();
+}
+window.addEventListener("afterprint", () => {
+  printing = false;
+  schedule();
+});
+const printButton = document.createElement("button");
+printButton.textContent = "PDF";
+printButton.title = "Print / save as PDF (Ctrl+P)";
+printButton.setAttribute("aria-label", printButton.title);
+printButton.onclick = () => void printPdf();
+$("toolbar").append(printButton);
 
 let anchors: Anchor[] = [];
 let driver: "editor" | "preview" = "editor";
