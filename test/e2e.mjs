@@ -318,6 +318,72 @@ try {
   check(aboutOpen.open && aboutOpen.text.includes(`Version ${version}`) && !aboutClosed.open && aboutClosed.focus && f1 && !backdrop,
     `About opens from the button and F1, shows version ${version}, Escape and a backdrop click close it`, { ...aboutOpen, aboutClosed, f1, backdrop });
 
+  // Table editing: shortcuts, Tab/Enter, the Table menu, undo
+  await page.keyboard.press("Control+n");
+  await page.click(".cm-content");
+  const tableSteps = [];
+  const tcaret = (p) => page.evaluate((p) => T.view().dispatch({ selection: { anchor: p } }), p);
+  const typeKeys = async (seq) => {
+    for (const k of seq) await (k === "Tab" ? page.keyboard.press(k) : page.keyboard.type(k));
+  };
+  const withCaret = () => page.evaluate(() => {
+    const s = T.view().state.selection.main;
+    const d = T.doc();
+    return s.empty ? d.slice(0, s.from) + "‸" + d.slice(s.from) : d.slice(0, s.from) + "«" + d.slice(s.from, s.to) + "»" + d.slice(s.to);
+  });
+  const tableStep = async (what, want) => {
+    const got = await withCaret();
+    tableSteps.push([what, got]);
+    check(got === want, `table: ${what}`, got);
+  };
+  await page.keyboard.press("Control+Shift+T");
+  await tableStep("Ctrl+Shift+T inserts a table with Column 1 selected",
+    "| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |");
+  await typeKeys(["Name", "Tab", "Age", "Tab", "City", "Tab", "Ann", "Tab", "30", "Tab", "Rome", "Tab", "Bob", "Tab", "41", "Tab", "Oslo"]);
+  await tableStep("Tab fills the cells and aligns the columns",
+    "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | 41  | Oslo‸     |");
+  await page.keyboard.press("Enter");
+  await tableStep("Enter in the last row adds a row, same column",
+    "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | 41  | Oslo |\n|      |     | ‸     |");
+  await page.keyboard.press("Enter");
+  await tableStep("Enter on the empty last row leaves the table",
+    "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | 41  | Oslo |\n\n‸");
+  const at30 = await page.evaluate(() => T.doc().indexOf("30") + 1);
+  await tcaret(at30);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("Zip");
+  await tableStep("Shift+Enter inserts a column right, header selected",
+    "| Name | Age | Zip‸ | City |\n| ---- | --- | ------ | ---- |\n| Ann  | 30  |        | Rome |\n| Bob  | 41  |        | Oslo |\n\n");
+  await page.keyboard.press("Control+Shift+Backspace");
+  await tableStep("Ctrl+Shift+Backspace deletes the column",
+    "| Name | Age | ‸City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | 41  | Oslo |\n\n");
+  await tcaret(await page.evaluate(() => T.doc().indexOf("30") + 1));
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.type("29");
+  await tableStep("Ctrl+Enter inserts a row below",
+    "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n|      | 29‸    |      |\n| Bob  | 41  | Oslo |\n\n");
+  await page.keyboard.press("Control+Shift+D");
+  await tableStep("Ctrl+Shift+D deletes the row",
+    "| Name | Age | City |\n| ---- | --- | ---- |\n| Ann  | 30  | Rome |\n| Bob  | ‸41  | Oslo |\n\n");
+  const beforeAlign = await page.evaluate(() => T.doc());
+  await page.click("#mdpad-toolbar button[aria-label='Table']");
+  const menuShown = await page.evaluate(() => !document.querySelector(".mdpad-menu").hidden);
+  await page.click(".mdpad-menu button[data-action='alignRight']");
+  await tableStep("menu: Align right on the Age column",
+    "| Name | Age | City |\n| ---- | --: | ---- |\n| Ann  |  30 | Rome |\n| Bob  |  ‸41 | Oslo |\n\n");
+  const menuClosed = await page.evaluate(() => ({ hidden: document.querySelector(".mdpad-menu").hidden, focus: document.activeElement.classList.contains("cm-content") }));
+  check(menuShown && menuClosed.hidden && menuClosed.focus, "menu opens under the button and closes with focus back in the editor", { menuShown, ...menuClosed });
+  await page.keyboard.press("Control+z");
+  check((await page.evaluate(() => T.doc())) === beforeAlign, "undo restores the table before the alignment", await page.evaluate(() => T.doc()));
+  await tcaret(await page.evaluate(() => T.doc().length));
+  await page.click("#mdpad-toolbar button[aria-label='Table']");
+  const menuOutside = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".mdpad-menu button")].map((b) => [b.dataset.action, !b.disabled])));
+  await page.keyboard.press("Escape");
+  const escaped = await page.evaluate(() => ({ hidden: document.querySelector(".mdpad-menu").hidden, focus: document.activeElement.classList.contains("cm-content") }));
+  check(Object.entries(menuOutside).every(([a, on]) => on === (a === "tableInsert")) && escaped.hidden && escaped.focus,
+    "outside a table only Insert table is enabled; Escape closes the menu into the editor", { menuOutside, escaped });
+  console.log(`table steps: ${JSON.stringify(tableSteps.map(([w]) => w))}`);
+
   // 2. Shortcuts, link paste, undo
   await page.keyboard.press("Control+n");
   await page.click(".cm-content");
