@@ -250,6 +250,63 @@ try {
   const srcs = await page.evaluate(() => [...document.querySelectorAll("#mdpad-content img")].map((i) => i.getAttribute("src")));
   check(srcs.length === 4 && srcs.every((s) => s && /^(C:\/a(%20| )b\/c\.png|\/abs\/x\.png|rel\/x\.png)$/.test(s)), "absolute Windows, absolute and relative image paths keep a src", srcs);
 
+  // Text drag with real mouse events
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+a");
+  const dragDoc = "alpha beta gamma\nline two\n";
+  await page.keyboard.insertText(dragDoc);
+  const xy = (p) => page.evaluate((p) => { const c = T.view().coordsAtPos(p); return { x: (c.left + c.right) / 2 + 1, y: (c.top + c.bottom) / 2 }; }, p);
+  const dragState = () => page.evaluate(() => ({
+    ghost: document.querySelector(".mdpad-ghost")?.textContent ?? null,
+    cursor: getComputedStyle(document.querySelector(".cm-content")).cursor,
+    toolbarCursor: getComputedStyle(document.querySelector("#mdpad-toolbar")).cursor,
+    caret: !!document.querySelector(".cm-dropCaret"),
+  }));
+  const startDrag = async () => {
+    await caret(6, 10);
+    const a = await xy(7);
+    await page.mouse.move(a.x, a.y);
+    const hover = await dragState();
+    await page.mouse.down();
+    const b = await xy(22);
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    return hover;
+  };
+  const hover = await startDrag();
+  const moving = await dragState();
+  await page.keyboard.down("Control");
+  const copying = await dragState();
+  await page.keyboard.up("Control");
+  const s7 = await xy(8);
+  await page.mouse.move(s7.x, s7.y, { steps: 3 });
+  const overSel = await dragState();
+  await page.mouse.move(400, 15, { steps: 3 });
+  const outside = await dragState();
+  const t = await xy(22);
+  await page.mouse.move(t.x, t.y, { steps: 3 });
+  await page.mouse.up();
+  const moved = await doc();
+  const afterUp = await dragState();
+  await page.keyboard.press("Control+z");
+  const undone = await doc();
+  await startDrag();
+  await page.keyboard.down("Control");
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  const copied = await doc();
+  await page.keyboard.press("Control+z");
+  await startDrag();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  const cancelled = { doc: await doc(), ...(await dragState()) };
+  check(hover.cursor === "default", "pointer over a selection is the arrow", hover.cursor);
+  check(moving.ghost === "beta" && moving.cursor === "move" && moving.caret, "dragging shows the ghost, move cursor and drop caret", moving);
+  check(copying.cursor === "copy", "Ctrl while dragging shows the copy cursor", copying.cursor);
+  check(overSel.cursor === "not-allowed" && outside.toolbarCursor === "not-allowed", "over the selection and outside the editor: not-allowed", [overSel.cursor, outside.toolbarCursor]);
+  check(moved === "alpha  gamma\nline betatwo\n" && afterUp.ghost === null && !afterUp.caret && undone === dragDoc, "drop moves the text, ghost gone, undo restores", [moved, afterUp, undone]);
+  check(copied === "alpha beta gamma\nline betatwo\n", "Ctrl-drop copies", copied);
+  check(cancelled.doc === dragDoc && cancelled.ghost === null && cancelled.cursor !== "move", "Escape cancels the drag", cancelled);
+
   // Find and replace bar
   await page.click(".cm-content");
   await page.keyboard.press("Control+a");

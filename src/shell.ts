@@ -88,11 +88,22 @@ export function onClose(dirty: () => boolean, guard: () => Promise<boolean>) {
   else window.addEventListener("beforeunload", (e) => dirty() && e.preventDefault());
 }
 
-export function onDrop(cb: (doc: Doc) => void, link: (paths: string[], x: number, y: number) => void) {
+export function onDrop(
+  cb: (doc: Doc) => void,
+  link: (paths: string[], x: number, y: number) => void,
+  hover: (x: number, y: number) => void,
+  leave: () => void,
+) {
   if (tauri) {
+    let opens = false;
     void getCurrentWebview().onDragDropEvent(async (e) => {
-      if (e.payload.type !== "drop") return;
-      const { paths, position } = e.payload;
+      const p = e.payload;
+      if (p.type === "leave") return leave();
+      if (p.type === "enter") opens = p.paths.length === 1 && isMd(p.paths[0]);
+      // Positions are physical pixels relative to the webview.
+      if (p.type !== "drop") return opens || hover(p.position.x / devicePixelRatio, p.position.y / devicePixelRatio);
+      leave();
+      const { paths, position } = p;
       const path = paths.length === 1 ? paths.find(isMd) : undefined;
       if (path) cb({ path, text: await readFile(path) });
       else if (paths.length) link(paths, position.x / devicePixelRatio, position.y / devicePixelRatio);

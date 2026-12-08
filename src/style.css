@@ -493,3 +493,35 @@ body {
     height: auto;
   }
 }
+
+.mdpad-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  max-width: 40ch;
+  padding: 1px 6px;
+  overflow: hidden;
+  white-space: pre;
+  font: 13px var(--mono);
+  color: var(--fg);
+  background: var(--sel);
+  border-radius: 4px;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+body[data-drag="move"],
+body[data-drag="move"] * {
+  cursor: move !important;
+}
+
+body[data-drag="copy"],
+body[data-drag="copy"] * {
+  cursor: copy !important;
+}
+
+body[data-drag="none"],
+body[data-drag="none"] * {
+  cursor: not-allowed !important;
+}

@@ -231,37 +231,105 @@ const dropMark = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+export const dropCaret = (view: EditorView, pos: number | null) => view.dispatch({ effects: dropAt.of(pos) });
+
 // Native text drag does not exist on Windows while the shell takes file drops, so the
 // selection is dragged by hand: move by default, copy with Ctrl.
+const inSelection = (view: EditorView, at: number | null) => {
+  const sel = view.state.selection.main;
+  return !sel.empty && at !== null && at >= sel.from && at < sel.to;
+};
 const textDrag = EditorView.domEventHandlers({
+  mousemove(e, view) {
+    if (e.buttons) return false;
+    view.contentDOM.style.cursor = inSelection(view, view.posAtCoords({ x: e.clientX, y: e.clientY })) ? "default" : "";
+    return false;
+  },
   mousedown(e, view) {
     const sel = view.state.selection.main;
     const at = view.posAtCoords({ x: e.clientX, y: e.clientY });
-    if (e.button !== 0 || e.detail > 1 || e.shiftKey || sel.empty || at === null || at < sel.from || at >= sel.to) return false;
+    if (e.button !== 0 || e.detail > 1 || e.shiftKey || !inSelection(view, at)) return false;
     e.preventDefault();
+    const text = view.state.sliceDoc(sel.from, sel.to);
+    const line = text.split("\n")[0];
+    const ghost = Object.assign(document.createElement("div"), {
+      className: "mdpad-ghost",
+      textContent: line.length > 40 || line !== text ? line.slice(0, 40) + "…" : line,
+    });
     let pos: number | null = null;
-    const move = (m: MouseEvent) => {
-      if (pos === null && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
-      pos = view.posAtCoords({ x: m.clientX, y: m.clientY }, false);
-      view.dispatch({ effects: dropAt.of(pos) });
+    let x = e.clientX;
+    let y = e.clientY;
+    let copy = e.ctrlKey;
+    let frame = 0;
+    const body = document.body;
+    const place = () => {
+      const r = view.scrollDOM.getBoundingClientRect();
+      const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      pos = inside ? view.posAtCoords({ x, y }, false) : null;
+      const bad = pos === null || (pos >= sel.from && pos <= sel.to);
+      body.dataset.drag = bad ? "none" : copy ? "copy" : "move";
+      ghost.style.transform = `translate(${x + 14}px, ${y + 16}px)`;
+      view.dispatch({ effects: dropAt.of(bad ? null : pos) });
     };
-    const up = (u: MouseEvent) => {
+    // Scrolls while the pointer rests near the editor's top or bottom edge.
+    const tick = () => {
+      const r = view.scrollDOM.getBoundingClientRect();
+      const d = y < r.top + 24 ? y - r.top - 24 : y > r.bottom - 24 ? y - r.bottom + 24 : 0;
+      if (d && x >= r.left && x <= r.right) {
+        view.scrollDOM.scrollTop += Math.max(-20, Math.min(20, d));
+        place();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const end = () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
-      if (pos === null) return view.dispatch({ selection: { anchor: at } });
-      const effects = dropAt.of(null);
-      if (pos >= sel.from && pos <= sel.to) return view.dispatch({ effects });
-      const text = view.state.sliceDoc(sel.from, sel.to);
-      const start = u.ctrlKey || pos < sel.from ? pos : pos - text.length;
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("keyup", key, true);
+      ghost.remove();
+      delete body.dataset.drag;
+      view.dispatch({ effects: dropAt.of(null) });
+    };
+    const move = (m: MouseEvent) => {
+      [x, y, copy] = [m.clientX, m.clientY, m.ctrlKey];
+      if (!ghost.isConnected) {
+        if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return;
+        body.append(ghost);
+        frame = requestAnimationFrame(tick);
+      }
+      place();
+    };
+    const key = (k: KeyboardEvent) => {
+      if (k.key === "Escape") {
+        k.preventDefault();
+        k.stopPropagation();
+        return end();
+      }
+      if (k.key === "Control" && ghost.isConnected) {
+        copy = k.type === "keydown";
+        place();
+      }
+    };
+    const up = (u: MouseEvent) => {
+      const dragged = ghost.isConnected;
+      copy = u.ctrlKey;
+      if (dragged) place();
+      const target = body.dataset.drag === "none" ? null : pos;
+      end();
+      if (!dragged) return view.dispatch({ selection: { anchor: at! } });
+      if (target === null) return;
+      const start = copy || target < sel.from ? target : target - text.length;
       view.dispatch({
-        changes: u.ctrlKey ? { from: pos, insert: text } : [{ from: sel.from, to: sel.to }, { from: pos, insert: text }],
+        changes: copy ? { from: target, insert: text } : [{ from: sel.from, to: sel.to }, { from: target, insert: text }],
         selection: { anchor: start, head: start + text.length },
-        effects,
         userEvent: "move.drop",
       });
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("keyup", key, true);
     return true;
   },
 });

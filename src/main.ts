@@ -1,6 +1,6 @@
 import "./style.css";
 import { EditorView } from "@codemirror/view";
-import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
+import { actions, createEditor, dropCaret, run, setDoc, type Action } from "./editor.ts";
 import { icon, sprite, type IconName } from "./icons.ts";
 import { linkPath, linkTarget, type Heading } from "./md.ts";
 import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
@@ -445,9 +445,11 @@ shell.onDrop(
         return `${img ? "!" : ""}[${img ? "" : name}](${linkPath(path, p)})`;
       })
       .join("\n");
-    view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.drop" });
+    view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at, head: at + text.length }, scrollIntoView: true, userEvent: "input.drop" });
     view.focus();
   },
+  (x, y) => dropCaret(view, view.posAtCoords({ x, y })),
+  () => dropCaret(view, null),
 );
 shell
   .initialFile()
