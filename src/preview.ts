@@ -35,7 +35,9 @@ const decoded = (s: string) => {
 // An image's source as written, so a click can open the original and not the asset URL.
 const sources = new WeakMap<Element, string>();
 
-DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
+// Own instance: mermaid sanitises its labels with the shared one, where these hooks would strip its classes.
+const purify = DOMPurify(window);
+purify.addHook("uponSanitizeAttribute", (node, data) => {
   // Heading ids are anchors; they cannot clobber document properties.
   if (data.attrName === "id" && /^H[1-6]$/.test(node.nodeName)) data.forceKeepAttr = true;
   if (data.attrName === "class") data.attrValue = data.attrValue.split(/\s+/).filter((c) => CLASS.test(c)).join(" ");
@@ -47,7 +49,7 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
     if (localPath(baseDir, data.attrValue)) data.forceKeepAttr = true;
   }
 });
-DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+purify.addHook("afterSanitizeAttributes", (node) => {
   // The only input a document may hold is the task list's read-only checkbox.
   if (node.nodeName === "INPUT") {
     if (node.getAttribute("type") !== "checkbox") return node.remove();
@@ -119,7 +121,7 @@ function highlight(code: HTMLElement, done: () => void) {
 export function renderPreview(root: HTMLElement, src: string, dark: boolean, done: () => void): Heading[] {
   const { html, headings } = render(src);
   const next = document.createElement("div");
-  next.innerHTML = DOMPurify.sanitize(html, PURIFY);
+  next.innerHTML = purify.sanitize(html, PURIFY);
   // Unchanged code blocks keep their node, so they neither re-tokenise nor flicker.
   const key = (pre: HTMLElement) => `${pre.firstElementChild?.className}\n${pre.textContent}`;
   const old = new Map<string, HTMLElement[]>();
