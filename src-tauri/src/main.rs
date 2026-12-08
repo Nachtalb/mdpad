@@ -72,3 +72,18 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("failed to run mdpad");
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn write_file_replaces_without_leftovers() {
+        let dir = std::env::temp_dir().join(format!("mdpad-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.md");
+        std::fs::write(&p, "old").unwrap();
+        super::write_file(p.to_string_lossy().into(), "new".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

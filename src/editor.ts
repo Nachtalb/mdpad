@@ -1,6 +1,6 @@
 import { minimalSetup } from "codemirror";
 import { EditorView, keymap, dropCursor, type KeyBinding } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
 import { indentOnInput, bracketMatching } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -103,26 +103,28 @@ const pasteHandler = EditorView.domEventHandlers({
   },
 });
 
+let extensions: Extension[] = [];
+
+export function setDoc(view: EditorView, doc: string) {
+  view.setState(EditorState.create({ doc, extensions }));
+}
+
 export function createEditor(parent: HTMLElement, onChange: () => void, onLayout: () => void): EditorView {
-  return new EditorView({
-    parent,
-    state: EditorState.create({
-      extensions: [
-        keymap.of([...formatKeys, ...closeBracketsKeymap, ...searchKeymap, indentWithTab]),
-        pasteHandler,
-        minimalSetup,
-        dropCursor(),
-        indentOnInput(),
-        bracketMatching(),
-        closeBrackets(),
-        search({ top: true }),
-        EditorView.lineWrapping,
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
-        EditorView.updateListener.of((u) => {
-          if (u.docChanged) onChange();
-          if (u.heightChanged || u.geometryChanged) onLayout();
-        }),
-      ],
+  extensions = [
+    keymap.of([...formatKeys, ...closeBracketsKeymap, ...searchKeymap, indentWithTab]),
+    pasteHandler,
+    minimalSetup,
+    dropCursor(),
+    indentOnInput(),
+    bracketMatching(),
+    closeBrackets(),
+    search({ top: true }),
+    EditorView.lineWrapping,
+    markdown({ base: markdownLanguage, codeLanguages: languages }),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) onChange();
+      if (u.heightChanged || u.geometryChanged) onLayout();
     }),
-  });
+  ];
+  return new EditorView({ parent, state: EditorState.create({ extensions }) });
 }

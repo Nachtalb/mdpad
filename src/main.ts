@@ -1,15 +1,84 @@
 import "./style.css";
 import { EditorView } from "@codemirror/view";
-import { actions, createEditor, run, type Action } from "./editor.ts";
+import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
 import type { Heading } from "./md.ts";
-import { renderPreview } from "./preview.ts";
-import { openExternal } from "./shell.ts";
+import { renderPreview, setBase } from "./preview.ts";
+import * as shell from "./shell.ts";
 import { buildAnchors, mapScroll, type Anchor } from "./sync.ts";
 
 const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
 const content = $("content");
 const preview = $("preview");
 const editorPane = $("editor");
+
+let path: string | null = null;
+let dirty = false;
+let eol = "\n";
+const fileName = () => path?.split(/[\\/]/).pop() ?? "Untitled";
+
+function updateTitle() {
+  shell.setTitle(`${fileName()}${dirty ? " •" : ""} - mdpad`);
+  $("file").textContent = fileName();
+  $("file").classList.toggle("dirty", dirty);
+}
+
+function load(doc: shell.Doc) {
+  path = doc.path;
+  eol = doc.text.includes("\r\n") ? "\r\n" : "\n";
+  dirty = false;
+  setBase(path);
+  setDoc(view, doc.text);
+  updateTitle();
+  schedule();
+  view.focus();
+}
+
+async function saveDoc(as = false): Promise<boolean> {
+  try {
+    const text = view.state.doc.toString().replace(/\n/g, eol);
+    const target = await shell.saveFile(as ? null : path, text, fileName().replace(/\.[^.]*$/, "") + ".md");
+    if (!target) return false;
+    path = target;
+    dirty = false;
+    setBase(path);
+    updateTitle();
+    return true;
+  } catch (e) {
+    await shell.fail(`Could not save ${fileName()}: ${e}`);
+    return false;
+  }
+}
+
+async function guard(): Promise<boolean> {
+  if (!dirty) return true;
+  const r = await shell.ask(`Save changes to ${fileName()}?`);
+  return r === "discard" || (r === "save" && (await saveDoc()));
+}
+
+async function openDoc(doc?: shell.Doc | null) {
+  try {
+    if (!(await guard())) return;
+    doc ??= await shell.openFile();
+    if (doc) load(doc);
+  } catch (e) {
+    await shell.fail(`Could not open the file: ${e}`);
+  }
+}
+
+const fileActions: [() => unknown, string, string][] = [
+  [() => guard().then((ok) => ok && load({ path: null, text: "" })), "New", "Ctrl+N"],
+  [() => openDoc(), "Open", "Ctrl+O"],
+  [() => saveDoc(), "Save", "Ctrl+S"],
+  [() => saveDoc(true), "Save as", "Ctrl+Shift+S"],
+];
+for (const [fn, name, key] of fileActions) {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.title = `${name} (${key})`;
+  b.setAttribute("aria-label", b.title);
+  b.onclick = fn;
+  $("toolbar").append(b);
+}
 
 const tools: [Action, string, string][] = [
   ["bold", "Bold", "Ctrl+B"],
@@ -84,6 +153,9 @@ window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "\\" || e.code === "Backslash") setMode(modes[(modes.indexOf(mode) + 1) % 3]);
+  else if (k === "n" && !e.shiftKey) fileActions[0][0]();
+  else if (k === "o" && !e.shiftKey) void openDoc();
+  else if (k === "s") void saveDoc(e.shiftKey);
   else if (e.shiftKey && k === "o") setToc(!document.body.classList.contains("toc"));
   else return;
   e.preventDefault();
@@ -214,12 +286,22 @@ content.addEventListener("click", (e) => {
   const href = a?.getAttribute("href");
   if (!a || !href) return;
   e.preventDefault();
-  if (!href.startsWith("#")) return openExternal(a.href);
+  if (!href.startsWith("#")) return shell.openExternal(a.href);
   const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
   if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
 });
 
-const view = createEditor(editorPane, schedule, syncSoon);
+const view = createEditor(
+  editorPane,
+  () => {
+    if (!dirty) {
+      dirty = true;
+      updateTitle();
+    }
+    schedule();
+  },
+  syncSoon,
+);
 for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as const) {
   for (const ev of ["wheel", "pointerdown", "keydown", "touchstart"])
     el.addEventListener(ev, () => (driver = who), { capture: true, passive: true });
@@ -239,4 +321,11 @@ new ResizeObserver(syncSoon).observe(view.contentDOM);
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
 setToc(localStorage.getItem("mdpad.toc") === "1");
+updateTitle();
 schedule();
+shell.onClose(() => dirty, guard);
+shell.onDrop((doc) => void openDoc(doc));
+shell
+  .initialFile()
+  .then(async (p) => p && load({ path: p, text: await shell.readFile(p) }))
+  .catch((e) => shell.fail(`Could not open the file: ${e}`));

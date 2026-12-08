@@ -3,7 +3,8 @@ import { render, type Heading } from "./md.ts";
 import { imageUrl } from "./shell.ts";
 
 let baseDir: string | null = null;
-export const setBase = (filePath: string | null) => (baseDir = filePath?.replace(/[\\/][^\\/]*$/, "") ?? null);
+export const setBase = (filePath: string | null) =>
+  (baseDir = filePath && /[\\/]/.test(filePath) ? filePath.replace(/[\\/][^\\/]*$/, "") : null);
 
 function resolve(src: string) {
   if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src) && !/^[a-z]:[\\/]/i.test(src)) return src;

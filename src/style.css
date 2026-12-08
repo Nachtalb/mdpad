@@ -121,6 +121,21 @@ body {
   border-width: 0 1px;
 }
 
+#mdpad-status {
+  display: flex;
+  gap: 16px;
+  padding: 3px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--chrome);
+  border-top: 1px solid var(--border);
+  user-select: none;
+}
+
+#mdpad-file.dirty::after {
+  content: " •";
+}
+
 #mdpad-content {
   padding: 16px 32px 32px;
 }
