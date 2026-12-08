@@ -1,6 +1,7 @@
 import "./style.css";
 import { EditorView } from "@codemirror/view";
 import { actions, createEditor, run, setDoc, type Action } from "./editor.ts";
+import { icon, sprite, type IconName } from "./icons.ts";
 import type { Heading } from "./md.ts";
 import { mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
@@ -10,6 +11,11 @@ const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
 const content = $("content");
 const preview = $("preview");
 const editorPane = $("editor");
+const toc = $("toc");
+const toolbar = $("toolbar");
+document.body.insertAdjacentHTML("afterbegin", sprite());
+
+// ---- files
 
 let path: string | null = null;
 let dirty = false;
@@ -29,6 +35,7 @@ function load(doc: shell.Doc) {
   setBase(path);
   setDoc(view, doc.text);
   updateTitle();
+  updateStatus();
   schedule();
   view.focus();
 }
@@ -65,66 +72,20 @@ async function openDoc(doc?: shell.Doc | null) {
   }
 }
 
-const fileActions: [() => unknown, string, string][] = [
-  [() => guard().then((ok) => ok && load({ path: null, text: "" })), "New", "Ctrl+N"],
-  [() => openDoc(), "Open", "Ctrl+O"],
-  [() => saveDoc(), "Save", "Ctrl+S"],
-  [() => saveDoc(true), "Save as", "Ctrl+Shift+S"],
-];
-for (const [fn, name, key] of fileActions) {
-  const b = document.createElement("button");
-  b.textContent = name;
-  b.title = `${name} (${key})`;
-  b.setAttribute("aria-label", b.title);
-  b.onclick = fn;
-  $("toolbar").append(b);
-}
+const newDoc = async () => (await guard()) && load({ path: null, text: "" });
 
-const tools: [Action, string, string][] = [
-  ["bold", "Bold", "Ctrl+B"],
-  ["italic", "Italic", "Ctrl+I"],
-  ["strike", "Strikethrough", "Ctrl+Shift+X"],
-  ["code", "Inline code", "Ctrl+E"],
-  ["link", "Link", "Ctrl+K"],
-  ["image", "Image", "Ctrl+Shift+I"],
-  ["h1", "Heading 1", "Ctrl+1"],
-  ["h2", "Heading 2", "Ctrl+2"],
-  ["h3", "Heading 3", "Ctrl+3"],
-  ["bullet", "Bullet list", "Ctrl+Shift+8"],
-  ["ordered", "Numbered list", "Ctrl+Shift+7"],
-  ["task", "Task list", "Ctrl+Shift+9"],
-  ["quote", "Quote", "Ctrl+Shift+."],
-  ["codeBlock", "Code block", "Ctrl+Shift+C"],
-];
-for (const [a, name, key] of tools) {
-  const b = document.createElement("button");
-  b.textContent = name;
-  b.title = `${name} (${key})`;
-  b.setAttribute("aria-label", b.title);
-  b.onclick = () => {
-    run(view, actions[a]);
-    view.focus();
-  };
-  $("toolbar").append(b);
-}
+// ---- views
 
 type Mode = "editor" | "split" | "preview";
 const modes: Mode[] = ["editor", "split", "preview"];
-const viewButtons = modes.map((m) => {
-  const b = document.createElement("button");
-  b.textContent = m;
-  b.title = `${m[0].toUpperCase() + m.slice(1)} view (Ctrl+\\ cycles)`;
-  b.setAttribute("aria-label", b.title);
-  b.onclick = () => setMode(m);
-  $("toolbar").append(b);
-  return b;
-});
 let mode: Mode = "split";
+
 function setMode(m: Mode) {
   mode = m;
   document.body.dataset.view = m;
   localStorage.setItem("mdpad.view", m);
-  viewButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(modes[i] === m)));
+  for (const x of modes) buttons[x].setAttribute("aria-pressed", String(x === m));
+  for (const a of formatActions) buttons[a].disabled = m === "preview";
   syncSoon();
   activeSoon();
   if (m === "preview") preview.focus({ preventScroll: true });
@@ -149,18 +110,100 @@ divider.addEventListener("pointerdown", (e) => {
 });
 divider.addEventListener("dblclick", () => setSplit(50));
 
+function setToc(open: boolean) {
+  document.body.classList.toggle("toc", open);
+  localStorage.setItem("mdpad.toc", open ? "1" : "");
+  buttons.toc.setAttribute("aria-pressed", String(open));
+  activeSoon();
+}
+
+function setTheme(dark: boolean) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  localStorage.setItem("mdpad.theme", dark ? "dark" : "light");
+  const b = buttons.theme;
+  b.innerHTML = icon(dark ? "light" : "dark");
+  b.title = `${dark ? "Light" : "Dark"} theme`;
+  b.setAttribute("aria-label", b.title);
+  schedule();
+}
+
+// ---- toolbar
+
+type Tool = [id: string, label: string, key: string, run: () => unknown, icon?: IconName];
+const formatActions: Action[] = [
+  "bold", "italic", "strike", "code", "link", "image", "h1", "h2", "h3", "bullet", "ordered", "task", "quote", "codeBlock",
+];
+const formatLabels: Record<string, [string, string]> = {
+  bold: ["Bold", "Ctrl+B"],
+  italic: ["Italic", "Ctrl+I"],
+  strike: ["Strikethrough", "Ctrl+Shift+X"],
+  code: ["Inline code", "Ctrl+E"],
+  link: ["Link", "Ctrl+K"],
+  image: ["Image", "Ctrl+Shift+I"],
+  h1: ["Heading 1", "Ctrl+1"],
+  h2: ["Heading 2", "Ctrl+2"],
+  h3: ["Heading 3", "Ctrl+3"],
+  bullet: ["Bullet list", "Ctrl+Shift+8"],
+  ordered: ["Numbered list", "Ctrl+Shift+7"],
+  task: ["Task list", "Ctrl+Shift+9"],
+  quote: ["Quote", "Ctrl+Shift+."],
+  codeBlock: ["Code block", "Ctrl+Shift+C"],
+};
+const groups: Tool[][] = [
+  [
+    ["new", "New", "Ctrl+N", newDoc],
+    ["open", "Open", "Ctrl+O", () => openDoc()],
+    ["save", "Save", "Ctrl+S", () => saveDoc()],
+    ["saveAs", "Save as", "Ctrl+Shift+S", () => saveDoc(true)],
+  ],
+  modes.map((m): Tool => [m, `${m[0].toUpperCase()}${m.slice(1)} view`, "Ctrl+\\", () => setMode(m)]),
+  ...[formatActions.slice(0, 6), formatActions.slice(6, 9), formatActions.slice(9)].map((g) =>
+    g.map((a): Tool => [
+      a,
+      ...formatLabels[a],
+      () => {
+        run(view, actions[a]);
+        view.focus();
+      },
+    ]),
+  ),
+  [
+    ["toc", "Table of contents", "Ctrl+Shift+O", () => setToc(!document.body.classList.contains("toc"))],
+    ["pdf", "Print / save as PDF", "Ctrl+P", () => printPdf()],
+    ["theme", "Dark theme", "", () => setTheme(document.documentElement.dataset.theme !== "dark"), "dark"],
+  ],
+];
+const buttons: Record<string, HTMLButtonElement> = {};
+for (const group of groups) {
+  const g = document.createElement("div");
+  g.className = "group";
+  if (group[0][0] === "editor") g.classList.add("segmented");
+  for (const [id, label, key, fn, ic] of group) {
+    const b = document.createElement("button");
+    b.innerHTML = icon(ic ?? (id as IconName));
+    b.title = key ? `${label} (${key})` : label;
+    b.setAttribute("aria-label", b.title);
+    b.onclick = fn;
+    g.append(b);
+    buttons[id] = b;
+  }
+  toolbar.append(g);
+}
+
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "\\" || e.code === "Backslash") setMode(modes[(modes.indexOf(mode) + 1) % 3]);
-  else if (k === "n" && !e.shiftKey) fileActions[0][0]();
+  else if (e.shiftKey && k === "o") setToc(!document.body.classList.contains("toc"));
+  else if (k === "n" && !e.shiftKey) void newDoc();
   else if (k === "o" && !e.shiftKey) void openDoc();
   else if (k === "s") void saveDoc(e.shiftKey);
   else if (k === "p" && !e.shiftKey) void printPdf();
-  else if (e.shiftKey && k === "o") setToc(!document.body.classList.contains("toc"));
   else return;
   e.preventDefault();
 });
+
+// ---- preview
 
 let printing = false;
 function renderNow() {
@@ -191,12 +234,18 @@ window.addEventListener("afterprint", () => {
   printing = false;
   schedule();
 });
-const printButton = document.createElement("button");
-printButton.textContent = "PDF";
-printButton.title = "Print / save as PDF (Ctrl+P)";
-printButton.setAttribute("aria-label", printButton.title);
-printButton.onclick = () => void printPdf();
-$("toolbar").append(printButton);
+
+content.addEventListener("click", (e) => {
+  const a = (e.target as Element).closest("a");
+  const href = a?.getAttribute("href");
+  if (!a || !href) return;
+  e.preventDefault();
+  if (!href.startsWith("#")) return shell.openExternal(a.href);
+  const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
+  if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+});
+
+// ---- scroll sync
 
 let anchors: Anchor[] = [];
 let driver: "editor" | "preview" = "editor";
@@ -242,7 +291,8 @@ function syncSoon() {
   });
 }
 
-const toc = $("toc");
+// ---- table of contents
+
 let headings: Heading[] = [];
 let tocKey = "";
 function buildToc(hs: Heading[]) {
@@ -293,28 +343,18 @@ function activeSoon() {
   });
 }
 
-function setToc(open: boolean) {
-  document.body.classList.toggle("toc", open);
-  localStorage.setItem("mdpad.toc", open ? "1" : "");
-  tocButton.setAttribute("aria-pressed", String(open));
-  activeSoon();
-}
-const tocButton = document.createElement("button");
-tocButton.textContent = "TOC";
-tocButton.title = "Table of contents (Ctrl+Shift+O)";
-tocButton.setAttribute("aria-label", tocButton.title);
-tocButton.onclick = () => setToc(!document.body.classList.contains("toc"));
-$("toolbar").append(tocButton);
+// ---- status bar
 
-content.addEventListener("click", (e) => {
-  const a = (e.target as Element).closest("a");
-  const href = a?.getAttribute("href");
-  if (!a || !href) return;
-  e.preventDefault();
-  if (!href.startsWith("#")) return shell.openExternal(a.href);
-  const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
-  if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
-});
+function updateStatus() {
+  const s = view.state;
+  const head = s.selection.main.head;
+  const line = s.doc.lineAt(head);
+  $("pos").textContent = `Ln ${line.number}, Col ${head - line.from + 1}`;
+  const words = s.doc.toString().match(/\S+/g)?.length ?? 0;
+  $("words").textContent = `${words} ${words === 1 ? "word" : "words"}`;
+}
+
+// ---- start
 
 const view = createEditor(
   editorPane,
@@ -326,6 +366,7 @@ const view = createEditor(
     schedule();
   },
   syncSoon,
+  updateStatus,
 );
 for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as const) {
   for (const ev of ["wheel", "pointerdown", "keydown", "touchstart"])
@@ -343,10 +384,14 @@ for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as co
 content.addEventListener("load", syncSoon, true);
 new ResizeObserver(syncSoon).observe(content);
 new ResizeObserver(syncSoon).observe(view.contentDOM);
+
+const savedTheme = localStorage.getItem("mdpad.theme");
+setTheme(savedTheme ? savedTheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
 setToc(localStorage.getItem("mdpad.toc") === "1");
 updateTitle();
+updateStatus();
 schedule();
 shell.onClose(() => dirty, guard);
 shell.onDrop((doc) => void openDoc(doc));

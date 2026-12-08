@@ -5,9 +5,13 @@
   --muted: #656d76;
   --border: #d0d7de;
   --chrome: #f6f8fa;
-  --link: #0969da;
   --hover: #eaeef2;
+  --pressed: #dde3ea;
+  --link: #0969da;
   --err: #cf222e;
+  --sel: #b6d7ff;
+  --match: #fff3a3;
+  --code-bg: #f6f8fa;
   --hl-comment: #6e7781;
   --hl-keyword: #cf222e;
   --hl-string: #0a3069;
@@ -15,7 +19,33 @@
   --hl-title: #8250df;
   --hl-attr: #953800;
   --hl-type: #116329;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --muted: #8d96a0;
+    --border: #30363d;
+    --chrome: #161b22;
+    --hover: #21262d;
+    --pressed: #2d333b;
+    --link: #4493f8;
+    --err: #f85149;
+    --sel: #264f78;
+    --match: #5a4a00;
+    --code-bg: #161b22;
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-attr: #ffa657;
+    --hl-type: #7ee787;
+  }
 }
 
 * {
@@ -36,6 +66,73 @@ body {
   overflow: hidden;
 }
 
+#mdpad-toolbar,
+#mdpad-status,
+#mdpad-toc,
+#mdpad-divider {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#mdpad-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+}
+
+#mdpad-toolbar .group {
+  display: flex;
+  gap: 1px;
+  padding-right: 4px;
+  border-right: 1px solid var(--border);
+}
+
+#mdpad-toolbar .group:last-child {
+  border-right: 0;
+  margin-left: auto;
+}
+
+#mdpad-toolbar .segmented {
+  padding: 1px;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+#mdpad-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+#mdpad-toolbar button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+#mdpad-toolbar button[aria-pressed="true"] {
+  background: var(--pressed);
+}
+
+#mdpad-toolbar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+}
+
 #mdpad-main {
   flex: 1;
   display: flex;
@@ -50,6 +147,10 @@ body {
   outline: none;
 }
 
+#mdpad-editor {
+  overflow: hidden;
+}
+
 [data-view="split"] #mdpad-editor {
   flex: 0 0 var(--split, 50%);
 }
@@ -61,8 +162,12 @@ body {
   display: none;
 }
 
-#mdpad-editor {
-  overflow: hidden;
+#mdpad-divider {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: var(--chrome);
+  border: solid var(--border);
+  border-width: 0 1px;
 }
 
 #mdpad-toc {
@@ -72,7 +177,6 @@ body {
   padding: 8px 0;
   background: var(--chrome);
   border-right: 1px solid var(--border);
-  user-select: none;
 }
 
 .toc #mdpad-toc {
@@ -105,22 +209,6 @@ body {
   box-shadow: inset 3px 0 var(--link);
 }
 
-#mdpad-editor .cm-editor {
-  height: 100%;
-}
-
-#mdpad-editor .cm-scroller {
-  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-}
-
-#mdpad-divider {
-  flex: 0 0 5px;
-  cursor: col-resize;
-  background: var(--chrome);
-  border: solid var(--border);
-  border-width: 0 1px;
-}
-
 #mdpad-status {
   display: flex;
   gap: 16px;
@@ -129,7 +217,10 @@ body {
   color: var(--muted);
   background: var(--chrome);
   border-top: 1px solid var(--border);
-  user-select: none;
+}
+
+#mdpad-file {
+  margin-right: auto;
 }
 
 #mdpad-file.dirty::after {
@@ -137,11 +228,12 @@ body {
 }
 
 #mdpad-content {
-  padding: 16px 32px 32px;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 32px 40vh;
 }
 
 .markdown {
-  --code-bg: #f6f8fa;
   line-height: 1.6;
   font-size: 16px;
   overflow-wrap: break-word;
@@ -214,7 +306,7 @@ body {
 }
 
 .markdown code {
-  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 85%;
   padding: 0.2em 0.4em;
   border-radius: 6px;
@@ -270,7 +362,7 @@ body {
 
 .markdown .mermaid:not(.done) {
   white-space: pre;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   color: var(--muted);
 }
 

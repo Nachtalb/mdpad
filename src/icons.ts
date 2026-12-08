@@ -1,0 +1,77 @@
+import docAdd from "./icons/ic_fluent_document_add_20_regular.svg?raw";
+import folderOpen from "./icons/ic_fluent_folder_open_20_regular.svg?raw";
+import save from "./icons/ic_fluent_save_20_regular.svg?raw";
+import saveEdit from "./icons/ic_fluent_save_edit_20_regular.svg?raw";
+import edit from "./icons/ic_fluent_edit_20_regular.svg?raw";
+import split from "./icons/ic_fluent_split_vertical_20_regular.svg?raw";
+import eye from "./icons/ic_fluent_eye_20_regular.svg?raw";
+import bold from "./icons/ic_fluent_text_bold_20_regular.svg?raw";
+import italic from "./icons/ic_fluent_text_italic_20_regular.svg?raw";
+import strike from "./icons/ic_fluent_text_strikethrough_20_regular.svg?raw";
+import code from "./icons/ic_fluent_code_20_regular.svg?raw";
+import link from "./icons/ic_fluent_link_20_regular.svg?raw";
+import image from "./icons/ic_fluent_image_20_regular.svg?raw";
+import h1 from "./icons/ic_fluent_text_header_1_20_regular.svg?raw";
+import h2 from "./icons/ic_fluent_text_header_2_20_regular.svg?raw";
+import h3 from "./icons/ic_fluent_text_header_3_20_regular.svg?raw";
+import bullet from "./icons/ic_fluent_text_bullet_list_ltr_20_regular.svg?raw";
+import ordered from "./icons/ic_fluent_text_number_list_ltr_20_regular.svg?raw";
+import task from "./icons/ic_fluent_task_list_ltr_20_regular.svg?raw";
+import quote from "./icons/ic_fluent_text_quote_20_regular.svg?raw";
+import codeBlock from "./icons/ic_fluent_code_block_20_regular.svg?raw";
+import panel from "./icons/ic_fluent_panel_left_20_regular.svg?raw";
+import pdf from "./icons/ic_fluent_document_pdf_20_regular.svg?raw";
+import moon from "./icons/ic_fluent_weather_moon_20_regular.svg?raw";
+import sun from "./icons/ic_fluent_weather_sunny_20_regular.svg?raw";
+
+const TONES = {
+  blue: "#0078d4",
+  green: "#2e8b57",
+  orange: "#ca5010",
+  red: "#d13438",
+  purple: "#8764b8",
+  teal: "#038387",
+  gold: "#c19c00",
+} as const;
+
+const ICONS = {
+  new: [docAdd, "green"],
+  open: [folderOpen, "gold"],
+  save: [save, "blue"],
+  saveAs: [saveEdit, "blue"],
+  editor: [edit, "teal"],
+  split: [split, "teal"],
+  preview: [eye, "teal"],
+  bold: [bold, "blue"],
+  italic: [italic, "teal"],
+  strike: [strike, "red"],
+  code: [code, "purple"],
+  link: [link, "blue"],
+  image: [image, "green"],
+  h1: [h1, "orange"],
+  h2: [h2, "orange"],
+  h3: [h3, "orange"],
+  bullet: [bullet, "teal"],
+  ordered: [ordered, "teal"],
+  task: [task, "green"],
+  quote: [quote, "gold"],
+  codeBlock: [codeBlock, "purple"],
+  toc: [panel, "blue"],
+  pdf: [pdf, "red"],
+  dark: [moon, "purple"],
+  light: [sun, "orange"],
+} as const satisfies Record<string, readonly [string, keyof typeof TONES]>;
+
+export type IconName = keyof typeof ICONS;
+
+export const sprite = () =>
+  `<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0">${Object.entries(ICONS)
+    .map(([name, [svg, tone]]) =>
+      svg
+        .replace(/<svg[^>]*(viewBox="[^"]*")[^>]*>/, `<symbol id="i-${name}" $1>`)
+        .replace("</svg>", "</symbol>")
+        .replaceAll("#212121", TONES[tone]),
+    )
+    .join("")}</svg>`;
+
+export const icon = (name: IconName) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;

@@ -1,0 +1,5 @@
+The SVG files in this directory are unmodified copies from Fluent UI System Icons
+(https://github.com/microsoft/fluentui-system-icons, release 1.1.347,
+commit 6c2c9075cf8952ef48369b2475233b6e9761efed, directory assets/), Copyright (c) 2020
+Microsoft Corporation, licensed under the MIT License (see LICENSE).
+src/icons.ts recolours them when it builds the sprite (#212121 is replaced by one colour per icon).

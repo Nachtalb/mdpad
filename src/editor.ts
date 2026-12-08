@@ -2,7 +2,8 @@ import { minimalSetup } from "codemirror";
 import { EditorView, keymap, dropCursor, type KeyBinding } from "@codemirror/view";
 import { EditorState, type Extension } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
-import { indentOnInput, bracketMatching } from "@codemirror/language";
+import { indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap, openSearchPanel } from "@codemirror/search";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -103,16 +104,57 @@ const pasteHandler = EditorView.domEventHandlers({
   },
 });
 
+const highlight = HighlightStyle.define([
+  { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
+  { tag: t.heading2, fontSize: "1.4em", fontWeight: "700" },
+  { tag: t.heading3, fontSize: "1.2em", fontWeight: "700" },
+  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "700" },
+  { tag: t.strong, fontWeight: "700" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: [t.link, t.url], color: "var(--link)" },
+  { tag: [t.processingInstruction, t.meta, t.contentSeparator, t.labelName], color: "var(--muted)" },
+  { tag: t.quote, color: "var(--muted)" },
+  { tag: t.monospace, color: "var(--hl-string)" },
+  { tag: t.comment, color: "var(--hl-comment)", fontStyle: "italic" },
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier, t.definitionKeyword], color: "var(--hl-keyword)" },
+  { tag: [t.string, t.regexp, t.special(t.string)], color: "var(--hl-string)" },
+  { tag: [t.number, t.bool, t.null, t.atom], color: "var(--hl-number)" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.className, t.typeName], color: "var(--hl-title)" },
+  { tag: [t.propertyName, t.attributeName], color: "var(--hl-attr)" },
+  { tag: [t.tagName, t.angleBracket], color: "var(--hl-type)" },
+]);
+
+const theme = EditorView.theme({
+  "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)" },
+  ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.55" },
+  ".cm-content": { padding: "16px 24px 40vh", caretColor: "var(--fg)" },
+  ".cm-cursor": { borderLeftColor: "var(--fg)" },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+    backgroundColor: "var(--sel)",
+  },
+  ".cm-panels": { backgroundColor: "var(--chrome)", color: "var(--fg)", borderColor: "var(--border)" },
+  ".cm-searchMatch": { backgroundColor: "var(--match)" },
+  ".cm-matchingBracket": { backgroundColor: "var(--sel)", outline: "none" },
+});
+
 let extensions: Extension[] = [];
 
 export function setDoc(view: EditorView, doc: string) {
   view.setState(EditorState.create({ doc, extensions }));
 }
 
-export function createEditor(parent: HTMLElement, onChange: () => void, onLayout: () => void): EditorView {
+export function createEditor(
+  parent: HTMLElement,
+  onChange: () => void,
+  onLayout: () => void,
+  onCursor: () => void,
+): EditorView {
   extensions = [
     keymap.of([...formatKeys, ...closeBracketsKeymap, ...searchKeymap, indentWithTab]),
     pasteHandler,
+    syntaxHighlighting(highlight),
+    theme,
     minimalSetup,
     dropCursor(),
     indentOnInput(),
@@ -124,6 +166,7 @@ export function createEditor(parent: HTMLElement, onChange: () => void, onLayout
     EditorView.updateListener.of((u) => {
       if (u.docChanged) onChange();
       if (u.heightChanged || u.geometryChanged) onLayout();
+      if (u.docChanged || u.selectionSet) onCursor();
     }),
   ];
   return new EditorView({ parent, state: EditorState.create({ extensions }) });
