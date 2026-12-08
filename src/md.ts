@@ -38,6 +38,12 @@ md.core.ruler.push("mdpad", (state) => {
       t.attrSet("data-line", String(t.map[0]));
       t.attrSet("data-line-end", String(t.map[1]));
     }
+    // The sanitiser drops style attributes, so column alignment travels as align.
+    const align = /^text-align:(\w+)$/.exec(String(t.attrGet("style")));
+    if (align) {
+      t.attrs = t.attrs!.filter(([k]) => k !== "style");
+      t.attrSet("align", align[1]);
+    }
     if (t.type !== "heading_open") return;
     const text = inlineText(state.tokens[i + 1]);
     const h = { level: +t.tag[1], text, id: id(text), line: t.map![0] };

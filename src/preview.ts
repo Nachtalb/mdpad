@@ -12,11 +12,35 @@ function resolve(src: string) {
   return path === null ? src : imageUrl(path);
 }
 
+// Modelled on GitHub's Markdown sanitiser: nothing that submits, embeds or restyles the app.
+const PURIFY = {
+  ALLOWED_TAGS: (
+    "h1 h2 h3 h4 h5 h6 p br hr blockquote pre code kbd samp var tt span div a img picture source figure figcaption " +
+    "strong b em i u s strike del ins mark small sub sup q cite abbr dfn time ruby rt rp bdo wbr ul ol li dl dt dd " +
+    "table thead tbody tfoot tr th td caption colgroup col details summary input"
+  ).split(" "),
+  ALLOWED_ATTR: (
+    "href src srcset alt title width height align valign colspan rowspan start reversed type checked disabled open " +
+    "lang dir datetime cite class data-line data-line-end"
+  ).split(" "),
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
+};
+// Classes the task-list plugin, code blocks and the mermaid placeholder emit; no app class can be borrowed.
+const CLASS = /^(hljs\S*|\S+_|language-\S+|task-list-item|task-list-item-checkbox|contains-task-list|mermaid|line)$/;
+
 DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
   // Heading ids are anchors; they cannot clobber document properties.
   if (data.attrName === "id" && /^H[1-6]$/.test(node.nodeName)) data.forceKeepAttr = true;
+  if (data.attrName === "class") data.attrValue = data.attrValue.split(/\s+/).filter((c) => CLASS.test(c)).join(" ");
+  if (data.attrName === "type" && data.attrValue.toLowerCase() !== "checkbox") data.keepAttr = false;
 });
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  // The only input a document may hold is the task list's read-only checkbox.
+  if (node.nodeName === "INPUT") {
+    if (node.getAttribute("type") !== "checkbox") return node.remove();
+    node.setAttribute("disabled", "");
+  }
   const src = node.nodeName === "IMG" && node.getAttribute("src");
   if (src) node.setAttribute("src", resolve(src));
   const href = node.nodeName === "A" && node.getAttribute("href");
@@ -66,7 +90,7 @@ export const mermaidIdle = () => queue;
 
 export function renderPreview(root: HTMLElement, src: string, dark: boolean, done: () => void): Heading[] {
   const { html, headings } = render(src);
-  root.innerHTML = DOMPurify.sanitize(html, { FORBID_TAGS: ["style"] });
+  root.innerHTML = DOMPurify.sanitize(html, PURIFY);
   mermaids(root, dark, done);
   return headings;
 }

@@ -244,6 +244,7 @@ try {
   check(nav.href === href0 && nav.pages === 1 && nav.editorIntact, "clicking relative links keeps location.href and the document", nav);
 
   // 4. Sanitising
+  await page.click(".cm-content");
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText('<img src=x onerror="window.__xss=1">\n\n<script>window.__xss=1</script>\n\n[x](javascript:window.__xss=1)\n');
   await page.evaluate(() => T.frames(4));
@@ -251,6 +252,36 @@ try {
   await page.waitForTimeout(300);
   const xss = await page.evaluate(() => window.__xss);
   check(xss === undefined, "hostile HTML does not run (window.__xss undefined)", xss ?? "undefined");
+
+  // Only whitelisted HTML survives; nothing in the preview can submit, embed or restyle.
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText(
+    '<form action="https://example.com"><input type="submit" value="x"><button>y</button><select><option>z</option></select><textarea>t</textarea></form>\n\n' +
+      '<iframe src="https://example.com"></iframe>\n\n<video src=x></video>\n\n' +
+      '<a href="x" target="_blank" onclick="1" style="position:fixed" class="cm-content hljs-string">k</a>\n\n<div style="position:fixed;inset:0">cover</div>\n\n' +
+      "<details><summary>s</summary>body</details>\n\n<kbd>Ctrl</kbd> <sub>2</sub> <img src=\"a.png\" width=\"100\">\n\n- [x] done\n\n" +
+      "| l | r |\n| :-- | --: |\n| 1 | 2 |\n\n```js\nconst a = 1;\n```\n",
+  );
+  await page.evaluate(() => T.frames(4));
+  const html = await page.evaluate(() => {
+    const c = document.getElementById("mdpad-content");
+    const n = (s) => c.querySelectorAll(s).length;
+    const attrs = [...c.querySelectorAll("*")].flatMap((e) => [...e.attributes].map((a) => a.name)).filter((a) => a === "style" || a === "target" || a.startsWith("on"));
+    return {
+      banned: Object.fromEntries(["form", "input:not([type=checkbox])", "button", "select", "textarea", "iframe", "video"].map((s) => [s, n(s)])),
+      badAttrs: attrs,
+      linkClass: c.querySelector("a")?.className,
+      kept: { details: n("details summary"), kbd: n("kbd"), sub: n("sub"), img100: n("img[width='100']"), checkbox: n("input[type=checkbox][disabled]"), alignedTh: n("th[align=left]") + n("td[align=right]"), code: n("pre code") },
+      text: c.textContent.includes("cover") && c.textContent.includes("t"),
+    };
+  });
+  check(
+    Object.values(html.banned).every((v) => v === 0) && html.badAttrs.length === 0 && html.linkClass === "hljs-string" &&
+      Object.values(html.kept).every((v) => v > 0) && html.text,
+    "HTML whitelist: no controls, embeds, style/on*/target; details, kbd, sub, img, checkbox, aligned table, code kept",
+    html,
+  );
   check(errors.length === 0, "no page errors", errors);
   console.log(`scroll sync max |error| px: ${JSON.stringify(syncErrors)}`);
   console.log(`screenshots: ${shots}`);

@@ -31,6 +31,13 @@ test("fences", () => {
   assert.ok(html.includes('<code class="hljs">&lt;x&gt;\n</code>'), html);
 });
 
+test("table alignment as align attributes", () => {
+  const { html } = render("| l | c | r | n |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |\n");
+  for (const want of ['<th align="left">l</th>', '<th align="center">c</th>', '<td align="right">3</td>', "<td>4</td>"])
+    assert.ok(html.includes(want), `missing ${want}\n${html}`);
+  assert.ok(!html.includes("style="), html);
+});
+
 test("source lines on nested blocks", () => {
   const { html } = render("# H\n\n- a\n- b\n\n  para\n\n> q\n\n| x |\n|---|\n| 1 |\n\n```\nc\n```\n\n---\n\n<div>\nraw\n</div>\n");
   for (const want of [
