@@ -1,8 +1,59 @@
 import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
+import hljs from "highlight.js/lib/common";
+
+export type Heading = { level: number; text: string; id: string; line: number };
 
 const md = new MarkdownIt({ html: true, linkify: true }).use(taskLists);
+const esc = md.utils.escapeHtml;
 
-export function render(src: string): string {
-  return md.render(src);
+export const slug = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+    .replace(/ /g, "-");
+
+export function slugger() {
+  const seen = new Map<string, number>();
+  return (text: string) => {
+    const base = slug(text);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n ? `${base}-${n}` : base;
+  };
+}
+
+const inlineText = (t: { children: { type: string; content: string }[] | null }) =>
+  (t.children ?? [])
+    .filter((c) => c.type === "text" || c.type === "code_inline")
+    .map((c) => c.content)
+    .join("");
+
+md.core.ruler.push("mdpad", (state) => {
+  const id = slugger();
+  const headings: Heading[] = [];
+  state.tokens.forEach((t, i) => {
+    if (t.type !== "heading_open") return;
+    const text = inlineText(state.tokens[i + 1]);
+    const h = { level: +t.tag[1], text, id: id(text), line: t.map![0] };
+    t.attrSet("id", h.id);
+    headings.push(h);
+  });
+  state.env.headings = headings;
+});
+
+md.renderer.rules.fence = (tokens, i, _o, _e, self) => {
+  const t = tokens[i];
+  const lang = t.info.trim().split(/\s+/)[0];
+  if (lang === "mermaid") return `<div class="mermaid"${self.renderAttrs(t)}>${esc(t.content)}</div>\n`;
+  const code = hljs.getLanguage(lang)
+    ? hljs.highlight(t.content, { language: lang, ignoreIllegals: true }).value
+    : esc(t.content);
+  return `<pre${self.renderAttrs(t)}><code class="hljs${lang ? ` language-${esc(lang)}` : ""}">${code}</code></pre>\n`;
+};
+
+export function render(src: string): { html: string; headings: Heading[] } {
+  const env = { headings: [] as Heading[] };
+  return { html: md.render(src, env), headings: env.headings };
 }

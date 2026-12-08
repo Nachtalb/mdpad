@@ -1,10 +1,11 @@
 import "./style.css";
-import DOMPurify from "dompurify";
 import { actions, createEditor, run, type Action } from "./editor.ts";
-import { render } from "./md.ts";
+import { renderPreview } from "./preview.ts";
+import { openExternal } from "./shell.ts";
 
-const $ = (id: string) => document.getElementById(id)!;
+const $ = (id: string) => document.getElementById(`mdpad-${id}`)!;
 const content = $("content");
+const preview = $("preview");
 
 const tools: [Action, string, string][] = [
   ["bold", "Bold", "Ctrl+B"],
@@ -40,9 +41,19 @@ function schedule() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    content.innerHTML = DOMPurify.sanitize(render(view.state.doc.toString()));
+    renderPreview(content, view.state.doc.toString(), document.documentElement.dataset.theme === "dark", schedule);
   });
 }
+
+content.addEventListener("click", (e) => {
+  const a = (e.target as Element).closest("a");
+  const href = a?.getAttribute("href");
+  if (!a || !href) return;
+  e.preventDefault();
+  if (!href.startsWith("#")) return openExternal(a.href);
+  const t = content.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
+  if (t) preview.scrollTop += t.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+});
 
 const view = createEditor($("editor"), schedule);
 schedule();
