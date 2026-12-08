@@ -23,6 +23,21 @@ import panel from "./icons/ic_fluent_panel_left_20_regular.svg?raw";
 import pdf from "./icons/ic_fluent_document_pdf_20_regular.svg?raw";
 import moon from "./icons/ic_fluent_weather_moon_20_regular.svg?raw";
 import sun from "./icons/ic_fluent_weather_sunny_20_regular.svg?raw";
+import iTable from "./icons/ic_fluent_table_20_regular.svg?raw";
+import iTableAdd from "./icons/ic_fluent_table_add_20_regular.svg?raw";
+import iRowAbove from "./icons/ic_fluent_table_stack_above_20_regular.svg?raw";
+import iRowBelow from "./icons/ic_fluent_table_stack_below_20_regular.svg?raw";
+import iColLeft from "./icons/ic_fluent_table_stack_left_20_regular.svg?raw";
+import iColRight from "./icons/ic_fluent_table_stack_right_20_regular.svg?raw";
+import iRowUp from "./icons/ic_fluent_table_move_above_20_regular.svg?raw";
+import iRowDown from "./icons/ic_fluent_table_move_below_20_regular.svg?raw";
+import iColMoveLeft from "./icons/ic_fluent_table_move_left_20_regular.svg?raw";
+import iColMoveRight from "./icons/ic_fluent_table_move_right_20_regular.svg?raw";
+import iAlignLeft from "./icons/ic_fluent_text_align_left_20_regular.svg?raw";
+import iAlignCenter from "./icons/ic_fluent_text_align_center_20_regular.svg?raw";
+import iAlignRight from "./icons/ic_fluent_text_align_right_20_regular.svg?raw";
+import iRowDelete from "./icons/ic_fluent_table_delete_row_20_regular.svg?raw";
+import iColDelete from "./icons/ic_fluent_table_delete_column_20_regular.svg?raw";
 import info from "./icons/ic_fluent_info_20_regular.svg?raw";
 import darkTheme from "./icons/ic_fluent_dark_theme_20_regular.svg?raw";
 import matchCase from "./icons/ic_fluent_text_change_case_20_regular.svg?raw";
@@ -72,6 +87,21 @@ const ICONS = {
   pdf: [pdf, "red"],
   auto: [darkTheme, "teal"],
   about: [info, "blue"],
+  table: [iTable, "blue"],
+  tableAdd: [iTableAdd, "green"],
+  rowAbove: [iRowAbove, "teal"],
+  rowBelow: [iRowBelow, "teal"],
+  colLeft: [iColLeft, "teal"],
+  colRight: [iColRight, "teal"],
+  rowUp: [iRowUp, "purple"],
+  rowDown: [iRowDown, "purple"],
+  colMoveLeft: [iColMoveLeft, "purple"],
+  colMoveRight: [iColMoveRight, "purple"],
+  alignLeft: [iAlignLeft, "blue"],
+  alignCenter: [iAlignCenter, "blue"],
+  alignRight: [iAlignRight, "blue"],
+  rowDelete: [iRowDelete, "red"],
+  colDelete: [iColDelete, "red"],
   dark: [moon, "purple"],
   light: [sun, "orange"],
   matchCase: [matchCase, "blue"],

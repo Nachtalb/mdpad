@@ -120,7 +120,7 @@ function setMode(m: Mode) {
   document.body.dataset.view = m;
   localStorage.setItem("mdpad.view", m);
   for (const x of modes) buttons[x].setAttribute("aria-pressed", String(x === m));
-  for (const a of formatActions) buttons[a].disabled = m === "preview";
+  for (const a of [...formatActions, "table"]) buttons[a].disabled = m === "preview";
   syncSoon();
   activeSoon();
   if (m === "preview") preview.focus({ preventScroll: true });
@@ -211,6 +211,7 @@ const groups: Tool[][] = [
       },
     ]),
   ),
+  [["table", "Table", "", () => toggleTableMenu()]],
   [
     ["toc", "Table of contents", "Ctrl+Shift+O", () => setToc(!document.body.classList.contains("toc"))],
     ["pdf", "Print / save as PDF", "Ctrl+P", () => printPdf()],
@@ -225,6 +226,7 @@ for (const group of groups) {
   if (group[0][0] === "editor") g.classList.add("segmented");
   for (const [id, label, key, fn, ic] of group) {
     const b = document.createElement("button");
+    if (id === "table") b.setAttribute("aria-haspopup", "menu");
     b.innerHTML = icon(ic ?? (id as IconName));
     b.title = key ? `${label} (${key})` : label;
     b.setAttribute("aria-label", b.title);
@@ -234,6 +236,84 @@ for (const group of groups) {
   }
   toolbar.append(g);
 }
+
+// ---- table menu
+
+const tableItems: ([Action, IconName, string, string] | null)[] = [
+  ["tableInsert", "tableAdd", "Insert table", "Ctrl+Shift+T"],
+  null,
+  ["rowAbove", "rowAbove", "Insert row above", ""],
+  ["rowBelow", "rowBelow", "Insert row below", "Ctrl+Enter"],
+  ["colLeft", "colLeft", "Insert column left", ""],
+  ["colRight", "colRight", "Insert column right", "Shift+Enter"],
+  null,
+  ["rowUp", "rowUp", "Move row up", "Alt+Up"],
+  ["rowDown", "rowDown", "Move row down", "Alt+Down"],
+  ["colMoveLeft", "colMoveLeft", "Move column left", "Alt+Left"],
+  ["colMoveRight", "colMoveRight", "Move column right", "Alt+Right"],
+  null,
+  ["alignLeft", "alignLeft", "Align left", ""],
+  ["alignCenter", "alignCenter", "Align centre", ""],
+  ["alignRight", "alignRight", "Align right", ""],
+  null,
+  ["rowDelete", "rowDelete", "Delete row", "Ctrl+Shift+D"],
+  ["colDelete", "colDelete", "Delete column", "Ctrl+Shift+Backspace"],
+];
+const tableMenu = document.createElement("div");
+tableMenu.className = "mdpad-menu";
+tableMenu.setAttribute("role", "menu");
+tableMenu.hidden = true;
+tableMenu.innerHTML = tableItems
+  .map((it) =>
+    it
+      ? `<button type="button" role="menuitem" data-action="${it[0]}">${icon(it[1])}<span>${it[2]}</span><kbd>${it[3]}</kbd></button>`
+      : `<hr role="separator">`,
+  )
+  .join("");
+document.body.append(tableMenu);
+const menuItems = () => [...tableMenu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+
+function closeTableMenu(focusEditor: boolean) {
+  tableMenu.hidden = true;
+  buttons.table.setAttribute("aria-expanded", "false");
+  if (focusEditor) view.focus();
+}
+function toggleTableMenu() {
+  if (!tableMenu.hidden) return closeTableMenu(true);
+  const { from, to } = view.state.selection.main;
+  const doc = view.state.doc.toString();
+  for (const b of tableMenu.querySelectorAll<HTMLButtonElement>("button"))
+    b.disabled = actions[b.dataset.action as Action](doc, from, to) === null;
+  const r = buttons.table.getBoundingClientRect();
+  tableMenu.style.left = `${r.left}px`;
+  tableMenu.style.top = `${r.bottom + 2}px`;
+  tableMenu.hidden = false;
+  buttons.table.setAttribute("aria-expanded", "true");
+  menuItems()[0]?.focus();
+}
+tableMenu.addEventListener("click", (e) => {
+  const b = (e.target as Element).closest("button");
+  if (!b || b.disabled) return;
+  closeTableMenu(true);
+  run(view, actions[b.dataset.action as Action]);
+});
+tableMenu.addEventListener("keydown", (e) => {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape") closeTableMenu(true);
+  else if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
+  else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+  else if (e.key === "Home") items[0]?.focus();
+  else if (e.key === "End") items[items.length - 1]?.focus();
+  else if (e.key === "Tab") closeTableMenu(true);
+  else return;
+  e.preventDefault();
+});
+document.addEventListener(
+  "pointerdown",
+  (e) => !tableMenu.hidden && !tableMenu.contains(e.target as Node) && !buttons.table.contains(e.target as Node) && closeTableMenu(false),
+  true,
+);
 
 // ---- about
 

@@ -500,6 +500,59 @@ body {
   }
 }
 
+.mdpad-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 260px;
+  padding: 4px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  font: 13px system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mdpad-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.mdpad-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--hover);
+  outline: none;
+}
+
+.mdpad-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mdpad-menu kbd {
+  margin-left: auto;
+  padding-left: 16px;
+  font: inherit;
+  color: var(--muted);
+}
+
+.mdpad-menu hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 #mdpad-about {
   padding: 0;
   color: var(--fg);
