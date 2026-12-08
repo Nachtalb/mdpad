@@ -257,6 +257,8 @@ export function tableTab(doc: string, pos: number, back: boolean): Edit | null {
   const pipes = before.match(/(?<!\\)\|/g)?.length ?? 0;
   let r = at - a;
   let c = Math.min(Math.max(pipes - (lines[at].trimStart().startsWith("|") ? 1 : 0), 0), cols - 1);
+  // From the separator, act as if on the cell next to it: last header / first body cell.
+  if (r === 1) [r, c] = back ? [2, 0] : [0, cols - 1];
   if (back) {
     if (--c < 0) [r, c] = [r - 1, cols - 1];
     if (r === 1) r = 0;
