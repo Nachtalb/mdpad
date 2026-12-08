@@ -32,10 +32,14 @@ const inlineText = (t: { children: { type: string; content: string }[] | null })
 md.core.ruler.push("mdpad", (state) => {
   const id = slugger();
   const headings: Heading[] = [];
+  const lines = state.src.split("\n");
   state.tokens.forEach((t, i) => {
     if (t.map && t.nesting !== -1) {
+      // Trailing blank lines belong to the gap before the next block, not to this one's end.
+      let end = t.map[1];
+      while (end > t.map[0] + 1 && !lines[end - 1]?.trim()) end--;
       t.attrSet("data-line", String(t.map[0]));
-      t.attrSet("data-line-end", String(t.map[1]));
+      t.attrSet("data-line-end", String(end));
     }
     // The sanitiser drops style attributes, so column alignment travels as align.
     const align = /^text-align:(\w+)$/.exec(String(t.attrGet("style")));

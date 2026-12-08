@@ -425,12 +425,13 @@ function buildSync() {
   const pr = preview.getBoundingClientRect().top - preview.scrollTop;
   const raw: Anchor[] = [];
   for (const el of content.querySelectorAll<HTMLElement>("[data-line]")) {
-    if (!el.offsetParent) continue;
+    // offsetParent is set inside a closed <details> too.
+    if (!el.checkVisibility()) continue;
     const r = el.getBoundingClientRect();
     const a = +el.dataset.line!;
-    const b = +(el.dataset.lineEnd ?? a + 1);
     raw.push([lineY(a), r.top - pr]);
-    if (b - a > 1) raw.push([lineY(b - 1, true), r.bottom - pr]);
+    // Also for one source line: it may soft-wrap to many editor lines. Raw-HTML markers have no end.
+    if (el.dataset.lineEnd) raw.push([lineY(+el.dataset.lineEnd - 1, true), r.bottom - pr]);
   }
   anchors = buildAnchors(raw, ed.scrollHeight - ed.clientHeight, preview.scrollHeight - preview.clientHeight);
 }

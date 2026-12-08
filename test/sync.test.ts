@@ -33,10 +33,16 @@ test("buildAnchors sorts, adds ends, drops non-monotonic pairs", () => {
   assert.deepEqual(got, [[0, 0], [100, 200], [250, 950], [1000, 2000]], JSON.stringify(got));
 });
 
-test("buildAnchors clamps to the scroll ranges so both panes end together", () => {
-  const got = buildAnchors([[100, 100], [450, 900], [480, 1500], [700, 1600]], 500, 1000);
-  assert.deepEqual(got, [[0, 0], [100, 100], [450, 900], [480, 1000], [500, 1000]], JSON.stringify(got));
-  near(mapScroll(got, 500, true), 1000, "editor max -> preview max");
-  near(mapScroll(got, 1000, false), 500, "preview max -> editor max");
-  near(mapScroll(got, 490, true), 1000, "past last reachable anchor stays at max");
+test("buildAnchors keeps the real slope until the first pane runs out of scroll range", () => {
+  const ed = buildAnchors([[100, 100], [400, 700], [600, 1100], [700, 1600]], 500, 2000);
+  assert.deepEqual(ed, [[0, 0], [100, 100], [400, 700], [500, 900], [500, 2000]], JSON.stringify(ed));
+  near(mapScroll(ed, 450, true), 800, "real slope up to the editor's end");
+  near(mapScroll(ed, 500, true), 2000, "editor max -> preview max");
+  near(mapScroll(ed, 2000, false), 500, "preview max -> editor max");
+  const pv = buildAnchors([[100, 100], [400, 700], [600, 1100]], 1000, 900);
+  assert.deepEqual(pv, [[0, 0], [100, 100], [400, 700], [500, 900], [1000, 900]], JSON.stringify(pv));
+  near(mapScroll(pv, 899, false), 499.5, "real slope up to the preview's end");
+  near(mapScroll(pv, 800, true), 900, "editor past the cut keeps the preview at max");
+  near(mapScroll(pv, 900, false), 1000, "preview max -> editor max");
+  assert.deepEqual(buildAnchors([[10, 10]], 0, 0), [[0, 0]], "nothing to scroll");
 });

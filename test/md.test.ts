@@ -38,12 +38,12 @@ test("table alignment as align attributes", () => {
   assert.ok(!html.includes("style="), html);
 });
 
-test("source lines on nested blocks", () => {
+test("source lines on nested blocks; block ends exclude trailing blank lines", () => {
   const { html } = render("# H\n\n- a\n- b\n\n  para\n\n> q\n\n| x |\n|---|\n| 1 |\n\n```\nc\n```\n\n---\n\n<div>\nraw\n</div>\n");
   for (const want of [
     '<h1 data-line="0" data-line-end="1" id="h">',
-    '<ul data-line="2" data-line-end="7">',
-    '<li data-line="3" data-line-end="7">',
+    '<ul data-line="2" data-line-end="6">',
+    '<li data-line="3" data-line-end="6">',
     '<p data-line="5" data-line-end="6">',
     '<blockquote data-line="7" data-line-end="8">',
     '<table data-line="9" data-line-end="12">',

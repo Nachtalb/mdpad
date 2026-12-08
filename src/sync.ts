@@ -1,15 +1,24 @@
 export type Anchor = [editorY: number, previewY: number];
 
-// Clamped to what each pane can scroll to, so both reach top and bottom together.
+// Pairs past either pane's scroll range are unreachable: the line is cut where the first pane runs out,
+// then goes straight to both maxima, so both panes reach top and bottom together.
 export function buildAnchors(raw: Anchor[], editorMax: number, previewMax: number): Anchor[] {
-  const pts: Anchor[] = raw.map(([e, p]) => [Math.min(Math.max(e, 0), editorMax), Math.min(Math.max(p, 0), previewMax)]);
-  pts.push([0, 0], [editorMax, previewMax]);
+  const pts: Anchor[] = raw.map(([e, p]) => [Math.max(e, 0), Math.max(p, 0)]);
+  pts.push([0, 0]);
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const out: Anchor[] = [];
   for (const a of pts) {
     const l = out[out.length - 1];
     if (!l || (a[0] >= l[0] && a[1] >= l[1] && (a[0] > l[0] || a[1] > l[1]))) out.push(a);
   }
+  const i = out.findIndex(([e, p]) => e >= editorMax || p >= previewMax);
+  if (i > 0) {
+    const [[e0, p0], [e1, p1]] = [out[i - 1], out[i]];
+    const t = Math.min(e1 > e0 ? (editorMax - e0) / (e1 - e0) : 1, p1 > p0 ? (previewMax - p0) / (p1 - p0) : 1);
+    out.splice(i, Infinity, [e0 + t * (e1 - e0), p0 + t * (p1 - p0)]);
+  } else if (i === 0) out.length = 1;
+  const l = out[out.length - 1];
+  if (l[0] !== editorMax || l[1] !== previewMax) out.push([editorMax, previewMax]);
   return out;
 }
 
