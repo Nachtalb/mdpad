@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOLD, CODE, ITALIC, STRIKE, codeBlock, fenceEnter, link, pasteLink, tableTab, tidy, toggleBlock, toggleInline, toggleTask,
+  BOLD, CODE, ITALIC, STRIKE, alignColumn, codeBlock, deleteColumn, deleteRow, fenceEnter, insertColumn, insertRow, insertTable, link,
+  moveColumn, moveRow, pasteLink, tableEnter, tableTab, tidy, toggleBlock, toggleInline, toggleTask,
   type Block, type Edit,
 } from "../src/format.ts";
 
@@ -152,8 +153,9 @@ const tab = (back: boolean) => (d: string, f: number) => tableTab(d, f, back);
 check("table tab", tab(false), [
   ["| a | b |\n|---|---|\n| 1‸ | 2 |", "| a   | b   |\n| --- | --- |\n| 1   | «2»   |"],
   ["| a | bb‸bb |\n|-|-|\n| 1 | 2 |", "| a   | bbbb |\n| --- | ---- |\n| «1»   | 2    |"],
-  ["| a | b |\n|:-|-:|\n| 1 | 2‸ |", "| a   | b   |\n| :-- | --: |\n| 1   | 2   |\n| ‸    |     |"],
+  ["| a | b |\n|:-|-:|\n| 1 | 2‸ |", "| a   |   b |\n| :-- | --: |\n| 1   |   2 |\n| ‸    |     |"],
   ["text‸", null],
+  ["```\n| a | b |\n|---|---|\n| 1‸ | 2 |\n```", null],
   ["| a | b |\n|-‸--|---|\n| 1 | 2 |", "| a   | b   |\n| --- | --- |\n| «1»   | 2   |"],
   ["| a | b |\n|---|---‸|", "| a   | b   |\n| --- | --- |\n| ‸    |     |"],
 ]);
@@ -161,6 +163,80 @@ check("table shift-tab", tab(true), [
   ["| a | b |\n|---|-‸--|\n| 1 | 2 |", "| a   | «b»   |\n| --- | --- |\n| 1   | 2   |"],
   ["| a | b |\n|---|---|\n| 1 | 2‸ |", "| a   | b   |\n| --- | --- |\n| «1»   | 2   |"],
   ["| a | b |\n|---|---|\n| ‸1 | 2 |", "| a   | «b»   |\n| --- | --- |\n| 1   | 2   |"],
+]);
+
+check("table insertTable", (d, f) => insertTable(d, f), [
+  ["‸", "| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |"],
+  ["para‸", "para\n\n| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |"],
+  ["para\n‸", "para\n\n| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |"],
+  ["para\n\n‸\nnext", "para\n\n| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |\n\nnext"],
+  ["pa‸ra\nnext", "para\n\n| «Column 1» | Column 2 | Column 3 |\n| -------- | -------- | -------- |\n|          |          |          |\n|          |          |          |\n\nnext"],
+]);
+check("table rowBelow", insertRow(true), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| ‸    |     |\n| 3   | 4   |"],
+  ["| a‸ | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| ‸    |     |\n| 1   | 2   |\n| 3   | 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4‸ |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| 3   | 4   |\n|     | ‸    |"],
+  ["text‸", null],
+]);
+check("table rowAbove", insertRow(false), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| ‸    |     |\n| 1   | 2   |\n| 3   | 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3‸ | 4 |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| ‸    |     |\n| 3   | 4   |"],
+  ["| a‸ | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", null],
+  ["| a | b |\n|---‸|---|\n| 1 | 2 |\n| 3 | 4 |", null],
+]);
+check("table colRight", insertColumn(true), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | «Column» | b   |\n| --- | ------ | --- |\n| 1   |        | 2   |\n| 3   |        | 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4‸ |", "| a   | b   | «Column» |\n| --- | --- | ------ |\n| 1   | 2   |        |\n| 3   | 4   |        |"],
+]);
+check("table colLeft", insertColumn(false), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| «Column» | a   | b   |\n| ------ | --- | --- |\n|        | 1   | 2   |\n|        | 3   | 4   |"],
+]);
+check("table deleteRow", deleteRow, [
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3‸ | 4 |", "| a   | b   |\n| --- | --- |\n| ‸1   | 2   |"],
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| ‸3   | 4   |"],
+  ["| a‸ | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", null],
+  ["| a |\n|---|\n| 1‸ |", "| ‸a   |\n| --- |"],
+]);
+check("table deleteCol", deleteColumn, [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| b   |\n| --- |\n| ‸2   |\n| 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4‸ |", "| a   |\n| --- |\n| 1   |\n| ‸3   |"],
+  ["| a |\n|---|\n| 1‸ |", null],
+  ["x‸", null],
+]);
+check("table alignR", alignColumn("r"), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "|   a | b   |\n| --: | --- |\n|   1‸ | 2   |\n|   3 | 4   |"],
+  ["| a | b |\n|--:|---|\n| 1‸ | 2 |", "| a   | b   |\n| --- | --- |\n| 1‸   | 2   |"],
+]);
+check("table alignC", alignColumn("c"), [
+  ["| abcde | b |\n|---|---|\n| 1‸ | 2 |", "| abcde | b   |\n| :---: | --- |\n|   1‸   | 2   |"],
+]);
+check("table alignL", alignColumn("l"), [
+  ["| a | b‸ |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", "| a   | b‸   |\n| --- | :-- |\n| 1   | 2   |\n| 3   | 4   |"],
+]);
+check("table moveRowUp", moveRow(false), [
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3‸ | 4 |", "| a   | b   |\n| --- | --- |\n| 3‸   | 4   |\n| 1   | 2   |"],
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", null],
+  ["| a‸ | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", null],
+]);
+check("table moveRowDown", moveRow(true), [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| 3   | 4   |\n| 1‸   | 2   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3‸ | 4 |", null],
+]);
+check("table moveColRight", moveColumn(true), [
+  ["| a | b |\n|:--|---|\n| 1‸ | 2 |", "| b   | a   |\n| --- | :-- |\n| 2   | 1‸   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2‸ |\n| 3 | 4 |", null],
+]);
+check("table moveColLeft", moveColumn(false), [
+  ["| a | b |\n|---|---|\n| 1 | 2‸ |\n| 3 | 4 |", "| b   | a   |\n| --- | --- |\n| 2‸   | 1   |\n| 4   | 3   |"],
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", null],
+]);
+check("table enter", tableEnter, [
+  ["| a | b |\n|---|---|\n| 1‸ | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| «3»   | 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4‸ |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n| 3   | 4   |\n|     | ‸    |"],
+  ["| a‸ | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |", "| a   | b   |\n| --- | --- |\n| «1»   | 2   |\n| 3   | 4   |"],
+  ["| a | b |\n|---|---|\n| 1 | 2 |\n|  ‸ |   |", "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n\n‸"],
+  ["| a | b |\n|---|---|\n|‸   |   |\nafter", "| a   | b   |\n| --- | --- |\n\n‸\nafter"],
+  ["text‸", null],
 ]);
 
 test("tidy", () => {

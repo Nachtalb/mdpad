@@ -231,32 +231,102 @@ export function codeBlock(doc: string, from: number, to: number): Edit {
   return { from: ls, to: le, insert: "```\n" + doc.slice(ls, le) + "\n```", anchor: from + 4, head: to + 4 };
 }
 
-const splitRow = (l: string) =>
-  l
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "")
-    .split(/(?<!\\)\|/)
-    .map((c) => c.trim());
-const isSep = (l: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l);
+type Align = "" | "l" | "c" | "r";
+type Table = { from: number; to: number; rows: string[][]; aligns: Align[]; r: number; c: number; off: number };
+type Caret = { r: number; c: number; select?: boolean; off?: number };
 
-export function tableTab(doc: string, pos: number, back: boolean): Edit | null {
+// Cells of a table line with the offset of each cell's text; an escaped `\|` stays in its cell.
+function cells(line: string) {
+  const segs: [number, number][] = [];
+  let s = 0;
+  for (let i = 0; i <= line.length; i++)
+    if (i === line.length || (line[i] === "|" && line[i - 1] !== "\\")) {
+      segs.push([s, i]);
+      s = i + 1;
+    }
+  if (line.trimStart().startsWith("|")) segs.shift();
+  if (segs.length > 1 && !line.slice(...segs[segs.length - 1]).trim()) segs.pop();
+  return segs.map(([a, b]) => {
+    const raw = line.slice(a, b);
+    return { text: raw.trim(), start: a + raw.length - raw.trimStart().length, end: b };
+  });
+}
+const isSep = (l: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l);
+const alignOf = (cell: string): Align =>
+  cell.startsWith(":") ? (cell.length > 1 && cell.endsWith(":") ? "c" : "l") : cell.endsWith(":") ? "r" : "";
+
+function parseTable(doc: string, pos: number): Table | null {
   const lines = doc.split("\n");
   const at = doc.slice(0, pos).split("\n").length - 1;
-  if (!lines[at].includes("|")) return null;
+  // Pipes inside a code fence are code, not a table.
+  const fences = lines.slice(0, at).filter((l) => /^\s{0,3}(```|~~~)/.test(l)).length;
+  if (!lines[at].includes("|") || fences % 2) return null;
   let a = at;
   let b = at;
   while (a > 0 && lines[a - 1].includes("|") && lines[a - 1].trim()) a--;
   while (b + 1 < lines.length && lines[b + 1].includes("|") && lines[b + 1].trim()) b++;
   if (b - a < 1 || !isSep(lines[a + 1])) return null;
-  const rows = lines.slice(a, b + 1).map(splitRow);
-  const cols = rows[0].length;
-  const startOff = lines.slice(0, a).join("\n").length + (a ? 1 : 0);
-  const lineStart = startOff + lines.slice(a, at).reduce((s, l) => s + l.length + 1, 0);
-  const before = lines[at].slice(0, pos - lineStart);
-  const pipes = before.match(/(?<!\\)\|/g)?.length ?? 0;
-  let r = at - a;
-  let c = Math.min(Math.max(pipes - (lines[at].trimStart().startsWith("|") ? 1 : 0), 0), cols - 1);
+  const parsed = lines.slice(a, b + 1).map(cells);
+  const cols = parsed[0].length;
+  const rows = parsed.map((row) => Array.from({ length: cols }, (_, i) => row[i]?.text ?? ""));
+  const from = lines.slice(0, a).join("\n").length + (a ? 1 : 0);
+  const x = pos - (doc.lastIndexOf("\n", pos - 1) + 1);
+  const line = parsed[at - a];
+  let c = line.findIndex((cell) => x <= cell.end);
+  if (c < 0) c = line.length - 1;
+  c = Math.min(Math.max(c, 0), cols - 1);
+  const cell = line[c];
+  const off = cell ? Math.min(Math.max(x - cell.start, 0), cell.text.length) : 0;
+  return { from, to: from + lines.slice(a, b + 1).join("\n").length, rows, aligns: rows[1].map(alignOf), r: at - a, c, off };
+}
+
+export const inTable = (doc: string, pos: number) => parseTable(doc, pos) !== null;
+
+// Writes the table back with aligned columns; the caret lands in cell (r, c) of the new rows.
+function formatTable(t: Table, rows: string[][], aligns: Align[], at: Caret, extra = ""): Edit {
+  const cols = aligns.length;
+  const w = Array.from({ length: cols }, (_, i) => Math.max(3, ...rows.map((row, j) => (j === 1 ? 3 : row[i].length))));
+  const pad = (s: string, i: number) => {
+    const n = w[i] - s.length;
+    if (aligns[i] === "r") return " ".repeat(n) + s;
+    if (aligns[i] === "c") return " ".repeat(n >> 1) + s + " ".repeat(n - (n >> 1));
+    return s + " ".repeat(n);
+  };
+  const sep = (i: number) => {
+    const a = aligns[i];
+    return (a === "l" || a === "c" ? ":" : "") + "-".repeat(w[i] - (a === "c" ? 2 : a ? 1 : 0)) + (a === "r" || a === "c" ? ":" : "");
+  };
+  let caret = 0;
+  let len = 0;
+  let off = t.from;
+  const out = rows.map((row, j) => {
+    let s = "|";
+    for (let i = 0; i < cols; i++) {
+      const cell = j === 1 ? sep(i) : pad(row[i], i);
+      if (j === at.r && i === at.c) {
+        const text = j === 1 ? cell : row[i];
+        const lead = j === 1 ? 0 : cell.indexOf(text) < 0 ? 0 : cell.length - cell.trimStart().length;
+        caret = off + s.length + 1 + (text ? lead : 0);
+        len = at.select ? text.length : 0;
+        if (!at.select) caret += Math.min(at.off ?? 0, text.length);
+      }
+      s += " " + cell + " |";
+    }
+    off += s.length + 1;
+    return s;
+  });
+  const insert = out.join("\n") + extra;
+  return { from: t.from, to: t.to, insert, anchor: caret, head: caret + len };
+}
+
+const blank = (n: number) => Array<string>(n).fill("");
+
+export function tableTab(doc: string, pos: number, back: boolean): Edit | null {
+  const t = parseTable(doc, pos);
+  if (!t) return null;
+  const rows = t.rows.map((r) => [...r]);
+  const cols = t.aligns.length;
+  let { r, c } = t;
   // From the separator, act as if on the cell next to it: last header / first body cell.
   if (r === 1) [r, c] = back ? [2, 0] : [0, cols - 1];
   if (back) {
@@ -265,30 +335,102 @@ export function tableTab(doc: string, pos: number, back: boolean): Edit | null {
     if (r < 0) [r, c] = [0, 0];
   } else if (++c >= cols) {
     [r, c] = [r === 0 ? 2 : r + 1, 0];
-    if (r >= rows.length) rows.push(Array(cols).fill(""));
+    if (r >= rows.length) rows.push(blank(cols));
   }
-  for (const row of rows) while (row.length < cols) row.push("");
-  const w = Array.from({ length: cols }, (_, i) => Math.max(3, ...rows.map((row, j) => (j === 1 ? 3 : row[i].length))));
-  let caret = 0;
-  let sel = 0;
-  const out = rows.map((row, j) => {
-    let s = "|";
-    row.slice(0, cols).forEach((cell, i) => {
-      if (j === 1) {
-        const l = cell.startsWith(":");
-        const rr = cell.endsWith(":") && cell.length > 1;
-        s += " " + (l ? ":" : "") + "-".repeat(w[i] - +l - +rr) + (rr ? ":" : "") + " |";
-        return;
-      }
-      if (j === r && i === c) [caret, sel] = [s.length + 1, cell.length];
-      s += " " + cell.padEnd(w[i]) + " |";
-    });
-    return s;
+  return formatTable(t, rows, t.aligns, { r, c, select: true });
+}
+
+const HEAD = ["Column 1", "Column 2", "Column 3"];
+
+export function insertTable(doc: string, from: number): Edit {
+  const ls = doc.lastIndexOf("\n", from - 1) + 1;
+  const le = doc.indexOf("\n", from) < 0 ? doc.length : doc.indexOf("\n", from);
+  const t = parseTable(doc, from);
+  const empty = !t && !doc.slice(ls, le).trim();
+  const at = empty ? ls : (t?.to ?? le);
+  const to = empty ? le : at;
+  const prev = ls ? doc.slice(doc.lastIndexOf("\n", ls - 2) + 1, ls - 1) : "";
+  const before = !empty ? "\n\n" : prev.trim() ? "\n" : "";
+  const after = doc.slice(to + 1).split("\n")[0].trim() && to < doc.length ? "\n" : "";
+  const blankTable = { from: 0, to: 0, rows: [], aligns: [], r: 0, c: 0, off: 0 };
+  const e = formatTable(blankTable, [HEAD, blank(3), blank(3), blank(3)], ["", "", ""], { r: 0, c: 0, select: true });
+  const start = at + before.length;
+  return { from: at, to, insert: before + e.insert + after, anchor: start + e.anchor, head: start + e.head };
+}
+
+type TableFn = (t: Table, rows: string[][], aligns: Align[]) => [string[][], Align[], Caret] | null;
+const tableCmd = (fn: TableFn) => (doc: string, from: number): Edit | null => {
+  const t = parseTable(doc, from);
+  const res = t && fn(t, t.rows.map((r) => [...r]), [...t.aligns]);
+  return res && formatTable(t!, res[0], res[1], res[2]);
+};
+const keep = (t: Table, r = t.r, c = t.c): Caret => ({ r, c, off: t.off });
+const lastRow = (rows: string[][]) => rows.length - 1;
+
+export const insertRow = (below: boolean) =>
+  tableCmd((t, rows, aligns) => {
+    if (!below && t.r < 2) return null;
+    const at = below ? Math.max(t.r + 1, 2) : t.r;
+    rows.splice(at, 0, blank(aligns.length));
+    return [rows, aligns, { r: at, c: t.c }];
   });
-  const insert = out.join("\n");
-  const off = startOff + out.slice(0, r).reduce((s, l) => s + l.length + 1, 0) + caret;
-  const end = startOff + lines.slice(a, b + 1).join("\n").length;
-  return { from: startOff, to: end, insert, anchor: off, head: off + sel };
+
+export const insertColumn = (right: boolean) =>
+  tableCmd((t, rows, aligns) => {
+    const at = t.c + (right ? 1 : 0);
+    rows.forEach((row, j) => row.splice(at, 0, j === 0 ? "Column" : j === 1 ? "---" : ""));
+    aligns.splice(at, 0, "");
+    return [rows, aligns, { r: 0, c: at, select: true }];
+  });
+
+export const deleteRow = tableCmd((t, rows, aligns) => {
+  if (t.r < 2) return null;
+  rows.splice(t.r, 1);
+  return [rows, aligns, { r: Math.min(t.r, lastRow(rows)) < 2 ? 0 : Math.min(t.r, lastRow(rows)), c: t.c, off: 0 }];
+});
+
+export const deleteColumn = tableCmd((t, rows, aligns) => {
+  if (aligns.length < 2) return null;
+  rows.forEach((row) => row.splice(t.c, 1));
+  aligns.splice(t.c, 1);
+  return [rows, aligns, { r: t.r, c: Math.min(t.c, aligns.length - 1), off: 0 }];
+});
+
+export const alignColumn = (a: Exclude<Align, "">) =>
+  tableCmd((t, rows, aligns) => {
+    aligns[t.c] = aligns[t.c] === a ? "" : a;
+    return [rows, aligns, keep(t)];
+  });
+
+export const moveRow = (down: boolean) =>
+  tableCmd((t, rows, aligns) => {
+    const to = t.r + (down ? 1 : -1);
+    if (t.r < 2 || to < 2 || to > lastRow(rows)) return null;
+    [rows[t.r], rows[to]] = [rows[to], rows[t.r]];
+    return [rows, aligns, keep(t, to)];
+  });
+
+export const moveColumn = (right: boolean) =>
+  tableCmd((t, rows, aligns) => {
+    const to = t.c + (right ? 1 : -1);
+    if (to < 0 || to >= aligns.length) return null;
+    for (const row of [...rows, aligns]) [row[t.c], row[to]] = [row[to], row[t.c]];
+    return [rows, aligns, keep(t, t.r, to)];
+  });
+
+// Enter goes down a column, adding a row at the end; on an empty last row it leaves the table.
+export function tableEnter(doc: string, from: number, to: number): Edit | null {
+  const t = from === to ? parseTable(doc, from) : null;
+  if (!t) return null;
+  const rows = t.rows.map((r) => [...r]);
+  if (t.r >= 2 && t.r === lastRow(rows) && rows[t.r].every((c) => !c)) {
+    rows.pop();
+    const e = formatTable(t, rows, t.aligns, { r: 0, c: 0 }, "\n\n");
+    return { ...e, anchor: e.from + e.insert.length, head: e.from + e.insert.length };
+  }
+  const r = t.r < 2 ? 2 : t.r + 1;
+  if (r > lastRow(rows)) rows.push(blank(t.aligns.length));
+  return formatTable(t, rows, t.aligns, { r, c: t.c, select: true });
 }
 
 // Applied on save: no trailing blanks on any line, exactly one newline at the end.

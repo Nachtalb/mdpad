@@ -13,7 +13,8 @@ import { icon, type IconName } from "./icons.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { langId, load, tokens } from "./highlight.ts";
 import {
-  BOLD, CODE, ITALIC, STRIKE, codeBlock, fenceEnter, link, pasteLink, tableTab, toggleBlock, toggleInline, toggleTask,
+  BOLD, CODE, ITALIC, STRIKE, alignColumn, codeBlock, deleteColumn, deleteRow, fenceEnter, inTable, insertColumn, insertRow,
+  insertTable, link, moveColumn, moveRow, pasteLink, tableEnter, tableTab, toggleBlock, toggleInline, toggleTask,
   type Block, type Edit,
 } from "./format.ts";
 
@@ -42,6 +43,20 @@ export const actions = {
   check: ((d, f) => toggleTask(d, f)) as Fn,
   tab: ((d, f) => tableTab(d, f, false)) as Fn,
   untab: ((d, f) => tableTab(d, f, true)) as Fn,
+  tableInsert: ((d, f) => insertTable(d, f)) as Fn,
+  rowAbove: insertRow(false) as Fn,
+  rowBelow: insertRow(true) as Fn,
+  colLeft: insertColumn(false) as Fn,
+  colRight: insertColumn(true) as Fn,
+  rowUp: moveRow(false) as Fn,
+  rowDown: moveRow(true) as Fn,
+  colMoveLeft: moveColumn(false) as Fn,
+  colMoveRight: moveColumn(true) as Fn,
+  alignLeft: alignColumn("l") as Fn,
+  alignCenter: alignColumn("c") as Fn,
+  alignRight: alignColumn("r") as Fn,
+  rowDelete: deleteRow as Fn,
+  colDelete: deleteColumn as Fn,
 };
 export type Action = keyof typeof actions;
 
@@ -57,6 +72,19 @@ export function run(view: EditorView, fn: Fn): boolean {
   });
   return true;
 }
+
+// Table keys act only inside a table; elsewhere the key keeps its usual meaning.
+export const tableShortcuts: Record<string, Action> = {
+  "Mod-Enter": "rowBelow",
+  "Shift-Enter": "colRight",
+  "Mod-Shift-Backspace": "colDelete",
+  "Mod-Shift-d": "rowDelete",
+  "Alt-ArrowUp": "rowUp",
+  "Alt-ArrowDown": "rowDown",
+  "Alt-ArrowLeft": "colMoveLeft",
+  "Alt-ArrowRight": "colMoveRight",
+  "Mod-Shift-t": "tableInsert",
+};
 
 export const shortcuts: Record<string, Action> = {
   "Mod-b": "bold",
@@ -83,6 +111,11 @@ export const shortcuts: Record<string, Action> = {
 };
 
 const formatKeys: KeyBinding[] = [
+  // Inside a table the key is consumed even where the command does not apply (Alt+Up on the first row).
+  ...Object.entries(tableShortcuts).map(([key, a]) => ({
+    key,
+    run: (v: EditorView) => run(v, actions[a]) || inTable(v.state.doc.toString(), v.state.selection.main.head),
+  })),
   ...Object.entries(shortcuts).map(([key, a]) => ({ key, run: (v: EditorView) => run(v, actions[a]) })),
   {
     key: "Mod-h",
@@ -456,7 +489,7 @@ export function createEditor(
   extensions = [
     keymap.of([...formatKeys, ...closeBracketsKeymap, ...searchKeymap, indentWithTab]),
     // Above lang-markdown's own Enter binding, which is Prec.high.
-    Prec.highest(keymap.of([{ key: "Enter", run: (v) => run(v, fenceEnter) }])),
+    Prec.highest(keymap.of([{ key: "Enter", run: (v) => run(v, fenceEnter) || run(v, tableEnter) }])),
     pasteHandler,
     syntaxHighlighting(highlight),
     theme,
