@@ -151,15 +151,24 @@ function setToc(open: boolean) {
   activeSoon();
 }
 
-function setTheme(dark: boolean) {
+type Theme = "auto" | "light" | "dark";
+const themes: Theme[] = ["auto", "light", "dark"];
+const themeNames = { auto: "Auto (follows system)", light: "Light", dark: "Dark" };
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+let theme: Theme = "auto";
+
+function setTheme(t: Theme) {
+  theme = t;
+  localStorage.setItem("mdpad.colorTheme", t);
+  const dark = t === "dark" || (t === "auto" && systemDark.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  localStorage.setItem("mdpad.theme", dark ? "dark" : "light");
   const b = buttons.theme;
-  b.innerHTML = icon(dark ? "light" : "dark");
-  b.title = `${dark ? "Light" : "Dark"} theme`;
+  b.innerHTML = icon(t);
+  b.title = `Theme: ${themeNames[t]}`;
   b.setAttribute("aria-label", b.title);
   schedule();
 }
+systemDark.addEventListener("change", () => theme === "auto" && setTheme("auto"));
 
 // ---- toolbar
 
@@ -204,7 +213,7 @@ const groups: Tool[][] = [
   [
     ["toc", "Table of contents", "Ctrl+Shift+O", () => setToc(!document.body.classList.contains("toc"))],
     ["pdf", "Print / save as PDF", "Ctrl+P", () => printPdf()],
-    ["theme", "Dark theme", "", () => setTheme(document.documentElement.dataset.theme !== "dark"), "dark"],
+    ["theme", "Theme", "", () => setTheme(themes[(themes.indexOf(theme) + 1) % 3]), "auto"],
   ],
 ];
 const buttons: Record<string, HTMLButtonElement> = {};
@@ -427,8 +436,8 @@ content.addEventListener("load", syncSoon, true);
 new ResizeObserver(syncSoon).observe(content);
 new ResizeObserver(syncSoon).observe(view.contentDOM);
 
-const savedTheme = localStorage.getItem("mdpad.theme");
-setTheme(savedTheme ? savedTheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+const savedTheme = localStorage.getItem("mdpad.colorTheme") as Theme;
+setTheme(themes.includes(savedTheme) ? savedTheme : "auto");
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
 setToc(localStorage.getItem("mdpad.toc") === "1");

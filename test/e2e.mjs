@@ -38,8 +38,7 @@ try {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   // The editor's EditorView, through CodeMirror's DOM back-reference (test-only).
-  await page.addScriptTag({
-    content: `
+  const tHelpers = `
       window.T = {
         view: () => document.querySelector(".cm-content").cmTile.root.view,
         ed: () => T.view().scrollDOM,
@@ -52,9 +51,13 @@ try {
         },
         max: (el) => el.scrollHeight - el.clientHeight,
         doc: () => T.view().state.doc.toString(),
-      };`,
-  });
+      };`;
+  await page.addScriptTag({ content: tHelpers });
 
+  const theme = async (name) => {
+    for (let i = 0; i < 3 && !(await page.getAttribute("#mdpad-toolbar button[aria-label^='Theme:']", "aria-label")).startsWith(`Theme: ${name}`); i++)
+      await page.click("#mdpad-toolbar button[aria-label^='Theme:']");
+  };
   const openFixture = async () => {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
     await chooser.setFiles(fixture);
@@ -178,11 +181,11 @@ try {
     check(Math.abs(r.preview) <= 4 && Math.abs(r.editor) <= 4 && r.active, `TOC click "${render.headings[i]}" puts it at the top of both panes`, r);
   }
   await page.screenshot({ path: join(shots, "split-light.png") });
-  await page.locator("#mdpad-toolbar button[aria-label='Dark theme']").click();
+  await theme("Dark");
   await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length === 2);
   await page.evaluate(() => T.frames(4));
   await page.screenshot({ path: join(shots, "split-dark.png") });
-  await page.locator("#mdpad-toolbar button[aria-label='Light theme']").click();
+  await theme("Auto");
 
   const widths = () => page.evaluate(() => ["editor", "preview"].map((i) => document.getElementById(`mdpad-${i}`).getBoundingClientRect().width > 0));
   const views = [];
@@ -261,13 +264,45 @@ try {
   const kept = await page.evaluate((pre) => pre.isConnected && pre === document.querySelector("#mdpad-content pre code.language-js").parentElement, jsPre);
   await page.evaluate(() => { const v = T.view(); const end = v.state.doc.length - 7; v.dispatch({ changes: { from: end, to: end + 6 } }); });
   check(kept, "typing elsewhere keeps the highlighted preview block node", kept);
-  await page.locator("#mdpad-toolbar button[aria-label='Dark theme']").click();
+  await theme("Dark");
   await page.evaluate(() => T.frames(4));
   const darkColours = await fenceColours();
-  await page.locator("#mdpad-toolbar button[aria-label='Light theme']").click();
+  await theme("Auto");
   check(darkColours.js.str !== light.js.str && darkColours.js.previewStr !== light.js.previewStr && darkColours.js.str === darkColours.js.previewStr, "theme switch recolours code without a reload", [light.js.str, darkColours.js.str, darkColours.js.previewStr]);
   await page.evaluate(() => { T.ed().scrollTop = 0; });
   await page.evaluate(() => T.frames(4));
+
+  // Theme: auto follows the system live; the choice cycles and survives a reload
+  const resolved = () => page.evaluate(() => [document.querySelector("#mdpad-toolbar button[aria-label^='Theme:']").getAttribute("aria-label"), document.documentElement.dataset.theme]);
+  const themeSteps = [];
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => T.frames(2));
+  themeSteps.push(["system light", ...(await resolved())]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => T.frames(2));
+  themeSteps.push(["system dark", ...(await resolved())]);
+  for (const n of [1, 2, 3]) {
+    await page.click("#mdpad-toolbar button[aria-label^='Theme:']");
+    themeSteps.push([`click ${n}`, ...(await resolved())]);
+  }
+  await theme("Light");
+  await page.reload();
+  await page.waitForSelector(".cm-content");
+  await page.addScriptTag({ content: tHelpers });
+  themeSteps.push(["reload", ...(await resolved())]);
+  await theme("Auto");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => T.frames(2));
+  themeSteps.push(["system light", ...(await resolved())]);
+  check(
+    JSON.stringify(themeSteps.map((s) => s.slice(1))) ===
+      JSON.stringify([
+        ["Theme: Auto (follows system)", "light"], ["Theme: Auto (follows system)", "dark"], ["Theme: Light", "light"], ["Theme: Dark", "dark"],
+        ["Theme: Auto (follows system)", "dark"], ["Theme: Light", "light"], ["Theme: Auto (follows system)", "light"],
+      ]),
+    "theme: auto by default and follows the system live, cycles auto -> light -> dark, survives a reload",
+    themeSteps,
+  );
 
   // 2. Shortcuts, link paste, undo
   await page.keyboard.press("Control+n");
