@@ -297,3 +297,17 @@ export function tidy(doc: string): { from: number; to: number; insert: string }[
   if (end && doc.slice(end) !== "\n") out.push({ from: end, to: doc.length, insert: "\n" });
   return out;
 }
+
+// Enter at the end of an opening fence that nothing closes yet adds the closing one.
+export function fenceEnter(doc: string, from: number, to: number): Edit | null {
+  if (from !== to) return null;
+  const start = doc.lastIndexOf("\n", from - 1) + 1;
+  const eol = doc.indexOf("\n", from);
+  if (eol !== -1 && eol !== from) return null;
+  if (eol === -1 && from !== doc.length) return null;
+  const m = /^( {0,3})(`{3,}|~{3,})[^`]*$/.exec(doc.slice(start, from));
+  if (!m) return null;
+  const fences = (t: string) => t.match(/^ {0,3}(`{3,}|~{3,})/gm)?.length ?? 0;
+  if (fences(doc.slice(0, start)) % 2 || fences(doc) % 2 === 0) return null;
+  return { from, to, insert: `\n${m[1]}\n${m[1]}${m[2]}`, anchor: from + 1 + m[1].length, head: from + 1 + m[1].length };
+}

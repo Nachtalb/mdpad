@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOLD, CODE, ITALIC, STRIKE, codeBlock, link, pasteLink, tableTab, tidy, toggleBlock, toggleInline, toggleTask,
+  BOLD, CODE, ITALIC, STRIKE, codeBlock, fenceEnter, link, pasteLink, tableTab, tidy, toggleBlock, toggleInline, toggleTask,
   type Block, type Edit,
 } from "../src/format.ts";
 
@@ -172,3 +172,15 @@ test("tidy", () => {
   ]) assert.equal(run(input), want, JSON.stringify(input));
   assert.deepEqual(tidy("a\nb\n"), []);
 });
+
+check("fence enter", fenceEnter, [
+  ["```js‸", "```js\n‸\n```"],
+  ["text\n\n~~~‸\nmore", "text\n\n~~~\n‸\n~~~\nmore"],
+  ["  ```‸", "  ```\n  ‸\n  ```"],
+  ["```\ncode\n```\n\n```py‸\n\n```\nx\n```", "```\ncode\n```\n\n```py\n‸\n```\n\n```\nx\n```"],
+  ["```\ncode\n```‸", null],
+  ["```js‸\ncode\n```", null],
+  ["``‸", null],
+  ["```‸js", null],
+  ["a ```‸", null],
+]);
