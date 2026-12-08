@@ -1,0 +1,17 @@
+{
+  "identifier": "default",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-set-title",
+    "core:window:allow-destroy",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "allow-read-file",
+    "allow-write-file",
+    "allow-initial-file",
+    "allow-print"
+  ]
+}
