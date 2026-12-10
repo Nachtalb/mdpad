@@ -138,7 +138,46 @@ export function renderPreview(root: HTMLElement, src: string, dark: boolean, don
     for (const a of ["data-line", "data-line-end"]) keep.setAttribute(a, pre.getAttribute(a) ?? "");
     pre.replaceWith(keep);
   }
+  const open = [...root.querySelectorAll("details")].map((d) => d.open);
   root.replaceChildren(...next.childNodes);
+  root.querySelectorAll("details").forEach((d, i) => (d.open ||= open[i] ?? false));
   mermaids(root, dark, done);
   return { headings, text };
+}
+
+const MARK = "\uE000";
+const tpl = document.createElement("template");
+
+export type Spot = { el: HTMLElement; node?: Text; offset: number; after: boolean };
+
+// Where the editor caret is in the preview. Exact when rendering the source with a marker at the
+// caret leaves its block's text unchanged (the caret is in text, not in syntax); else the line's block.
+export function locate(root: HTMLElement, src: string, pos: number, line: number): Spot | null {
+  const live = root.querySelectorAll<HTMLElement>("[data-line]");
+  if (src.length < 300_000 && !src.includes(MARK)) {
+    tpl.innerHTML = render(src.slice(0, pos) + MARK + src.slice(pos)).html;
+    const walk = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+    let mark: Text | null = null;
+    while (!mark && walk.nextNode()) if ((walk.currentNode as Text).data.includes(MARK)) mark = walk.currentNode as Text;
+    const t = mark?.parentElement?.closest<HTMLElement>("[data-line]");
+    const el = t && live[[...tpl.content.querySelectorAll("[data-line]")].indexOf(t)];
+    if (t && el && el.tagName === t.tagName && el.dataset.line === t.dataset.line && el.textContent === t.textContent!.replace(MARK, "")) {
+      const before = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+      let offset = mark!.data.indexOf(MARK);
+      while (before.nextNode() !== mark) offset += (before.currentNode as Text).length;
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const node = texts.currentNode as Text;
+        if (offset <= node.length) return { el, node, offset, after: false };
+        offset -= node.length;
+      }
+    }
+  }
+  let el: HTMLElement | undefined;
+  for (const e of live) if (+e.dataset.line! <= line) el = e;
+  el ??= live[0];
+  if (!el) return null;
+  // A raw-HTML marker stands for the element after it.
+  if (!el.dataset.lineEnd && el.nextElementSibling instanceof HTMLElement) el = el.nextElementSibling;
+  return { el, offset: 0, after: !!el.dataset.lineEnd && line >= +el.dataset.lineEnd };
 }

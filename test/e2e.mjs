@@ -650,6 +650,56 @@ try {
     "HTML whitelist: no controls, embeds, style/on*/target; details, kbd, sub, img, checkbox, aligned table, code kept",
     html,
   );
+  // The editor caret is shown in the preview, and a collapsible holding it stays open.
+  await page.click(".cm-content");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("# Title\n\nalpha **bold** omega\n\n<details>\n<summary>More</summary>\n\ninside text\n\n</details>\n\n```js\nconst a = 1;\n```\n");
+  const caretAt = async (needle, delta) => {
+    await page.evaluate(([n, d]) => { const v = T.view(); v.dispatch({ selection: { anchor: T.doc().indexOf(n) + d } }); v.focus(); }, [needle, delta]);
+    await page.evaluate(() => T.frames(4));
+    return page.evaluate(() => {
+      const c = document.getElementById("mdpad-caret").getBoundingClientRect();
+      return { x: c.left + c.width / 2, y: c.top, h: c.height, hidden: document.getElementById("mdpad-caret").hidden, open: document.querySelector("#mdpad-content details").open };
+    });
+  };
+  const charPos = (text, i) => page.evaluate(([t, n]) => {
+    const w = document.createTreeWalker(document.getElementById("mdpad-content"), NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const at = w.currentNode.data.indexOf(t);
+      if (at < 0) continue;
+      const r = document.createRange();
+      r.setStart(w.currentNode, at + n); r.setEnd(w.currentNode, at + n + 1);
+      const q = r.getBoundingClientRect();
+      return [q.left, q.top];
+    }
+  }, [text, i]);
+  const near = (c, p) => !c.hidden && Math.abs(c.x - p[0]) <= 1.5 && Math.abs(c.y - p[1]) <= 3 && c.h > 8;
+  let c = await caretAt("omega", 2);
+  check(near(c, await charPos("omega", 2)) && !c.open, "preview caret sits before the 'e' of omega; details closed", [c.x, c.y, await charPos("omega", 2)]);
+  c = await caretAt("bold", 1);
+  check(near(c, await charPos("bold", 1)), "preview caret inside bold text", [c.x, c.y, await charPos("bold", 1)]);
+  c = await caretAt("const a", 2);
+  check(near(c, await charPos("const", 2)), "preview caret inside a highlighted code block", [c.x, c.y, await charPos("const", 2)]);
+  c = await caretAt("**bold", 1);
+  check(!c.hidden && c.h > 8, "caret inside syntax falls back to its block", [c.x, c.y, c.h]);
+  c = await caretAt("inside", 3);
+  check(c.open && near(c, await charPos("inside", 3)), "caret inside a collapsible opens it and shows there", [c.open, c.x, c.y]);
+  await page.keyboard.type("X");
+  await page.evaluate(() => T.frames(4));
+  check(await page.evaluate(() => document.querySelector("#mdpad-content details").open), "the collapsible stays open while typing in it");
+  c = await caretAt("<summary>", 3);
+  check(c.open && !c.hidden, "caret on the summary line keeps the collapsible open", c.open);
+  await page.evaluate(() => (document.querySelector("#mdpad-content details").open = false));
+  c = await caretAt("omega", 0);
+  await page.keyboard.type("Y");
+  await page.evaluate(() => T.frames(4));
+  check(!(await page.evaluate(() => document.querySelector("#mdpad-content details").open)), "a collapsible closed by hand stays closed while typing elsewhere");
+  await page.keyboard.press("Control+\\");
+  await page.keyboard.press("Control+\\");
+  await page.evaluate(() => T.frames(3));
+  check(await page.evaluate(() => document.getElementById("mdpad-caret").hidden), "no preview caret in editor-only view");
+  await page.keyboard.press("Control+\\");
+
   check(errors.length === 0, "no page errors", errors);
   console.log(`scroll sync max |error| px: ${JSON.stringify(syncErrors)}`);
   console.log(`screenshots: ${shots}`);

@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { actions, createEditor, dropCaret, run, setDoc, type Action } from "./editor.ts";
 import { icon, sprite, type IconName } from "./icons.ts";
 import { charCounts, linkPath, linkTarget, type Heading } from "./md.ts";
-import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
+import { base, locate, mermaidIdle, renderPreview, setBase, type Spot } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
 import appIcon from "../src-tauri/icons/icon.svg?url";
@@ -446,12 +446,67 @@ function follow() {
   else view.scrollDOM.scrollTop = mapScroll(anchors, preview.scrollTop, false);
 }
 
+// ---- the editor caret, shown in the preview
+
+const caret = document.createElement("div");
+caret.id = "mdpad-caret";
+preview.append(caret);
+let spot: { doc: unknown; head: number; at: Spot | null } | null = null;
+
+function updateCaret() {
+  const s = view.state;
+  const head = s.selection.main.head;
+  if (!spot || spot.doc !== s.doc || spot.head !== head || !spot.at?.el.isConnected)
+    spot = { doc: s.doc, head, at: locate(content, s.doc.toString(), head, s.doc.lineAt(head).number - 1) };
+  const at = mode === "editor" ? null : spot.at;
+  caret.hidden = !at;
+  if (!at) return;
+  // The collapsible being edited stays open.
+  for (let d = at.el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+  let x = 0;
+  let y = 0;
+  let h = 0;
+  if (at.node) {
+    const range = document.createRange();
+    for (const [a, b] of [[at.offset, at.offset], [at.offset, at.offset + 1], [at.offset - 1, at.offset]]) {
+      if (a < 0 || b > at.node.length) continue;
+      range.setStart(at.node, a);
+      range.setEnd(at.node, b);
+      const rects = range.getClientRects();
+      const q = a < at.offset ? rects[rects.length - 1] : rects[0];
+      if (!q?.height) continue;
+      [x, y, h] = [a < at.offset ? q.right : q.left, q.top, q.height];
+      break;
+    }
+  }
+  if (!h) {
+    const q = at.el.getBoundingClientRect();
+    h = Math.min(q.height, parseFloat(getComputedStyle(at.el).lineHeight) || 20);
+    [x, y] = [q.left, at.after ? q.bottom - h : q.top];
+  }
+  const p = preview.getBoundingClientRect();
+  caret.style.left = `${x - p.left + preview.scrollLeft}px`;
+  caret.style.top = `${y - p.top + preview.scrollTop}px`;
+  caret.style.height = `${h}px`;
+}
+
+let caretQueued = false;
+function caretSoon() {
+  if (caretQueued) return;
+  caretQueued = true;
+  requestAnimationFrame(() => {
+    caretQueued = false;
+    updateCaret();
+  });
+}
+
 let syncQueued = false;
 function syncSoon() {
   if (syncQueued) return;
   syncQueued = true;
   requestAnimationFrame(() => {
     syncQueued = false;
+    updateCaret();
     buildSync();
     follow();
   });
@@ -534,7 +589,10 @@ const view = createEditor(
     schedule();
   },
   syncSoon,
-  updateStatus,
+  () => {
+    updateStatus();
+    caretSoon();
+  },
 );
 for (const [el, who] of [[view.scrollDOM, "editor"], [preview, "preview"]] as const) {
   for (const ev of ["wheel", "pointerdown", "keydown", "touchstart"])

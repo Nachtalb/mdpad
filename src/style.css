@@ -196,10 +196,20 @@ body {
 
 #mdpad-editor,
 #mdpad-preview {
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow: auto;
   outline: none;
+}
+
+#mdpad-caret {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--link);
+  pointer-events: none;
 }
 
 #mdpad-editor {
@@ -459,6 +469,7 @@ body {
   }
 
   #mdpad-toolbar,
+  #mdpad-caret,
   #mdpad-status,
   #mdpad-toc,
   #mdpad-editor,
