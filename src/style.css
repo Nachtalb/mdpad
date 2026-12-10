@@ -210,6 +210,25 @@ body {
   border-radius: 1px;
   background: var(--link);
   pointer-events: none;
+  animation: mdpad-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes mdpad-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 3px 0 color-mix(in srgb, var(--link) 45%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 10px 2px var(--link);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mdpad-caret {
+    animation: none;
+    box-shadow: 0 0 6px 1px var(--link);
+  }
 }
 
 #mdpad-editor {
