@@ -281,7 +281,7 @@ try {
   const text = execFileSync("pdftotext", [pdf, "-"], { encoding: "utf8" });
   const status = await page.locator("#mdpad-status").innerText();
   check(
-    text.includes("Section 4: overview") && text.includes("Numbered item 3 in section 2") && !text.includes("Ln ") && !text.includes(" words") && !text.includes("```"),
+    text.includes("Section 4: overview") && text.includes("Numbered item 3 in section 2") && !text.includes("Ln ") && !text.includes(" words") && !text.includes("Characters:") && !text.includes("```"),
     "PDF (print media, editor-only view) has preview text and no app chrome or editor text",
     { chars: text.length, status },
   );

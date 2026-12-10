@@ -118,10 +118,11 @@ function highlight(code: HTMLElement, done: () => void) {
   code.innerHTML = t.map((line) => line.map((k) => `<span class="sk" style="${k.style}">${escape(k.content)}</span>`).join("")).join("\n");
 }
 
-export function renderPreview(root: HTMLElement, src: string, dark: boolean, done: () => void): Heading[] {
+export function renderPreview(root: HTMLElement, src: string, dark: boolean, done: () => void): { headings: Heading[]; text: string } {
   const { html, headings } = render(src);
   const next = document.createElement("div");
   next.innerHTML = purify.sanitize(html, PURIFY);
+  const text = next.textContent ?? "";
   // Unchanged code blocks keep their node, so they neither re-tokenise nor flicker.
   const key = (pre: HTMLElement) => `${pre.firstElementChild?.className}\n${pre.textContent}`;
   const old = new Map<string, HTMLElement[]>();
@@ -139,5 +140,5 @@ export function renderPreview(root: HTMLElement, src: string, dark: boolean, don
   }
   root.replaceChildren(...next.childNodes);
   mermaids(root, dark, done);
-  return headings;
+  return { headings, text };
 }

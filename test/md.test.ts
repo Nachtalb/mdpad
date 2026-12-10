@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lenientPaths, linkPath, linkTarget, localPath, render, slug, slugger } from "../src/md.ts";
+import { charCounts, lenientPaths, linkPath, linkTarget, localPath, render, slug, slugger } from "../src/md.ts";
 
 const eq = (actual: unknown, expected: unknown, what: string) =>
   assert.deepEqual(actual, expected, `${what}\n  actual:   ${JSON.stringify(actual)}\n  expected: ${JSON.stringify(expected)}`);
@@ -126,4 +126,14 @@ test("lenientPaths", () => {
     "```\n![a](C:\\x y.png)\n```",
     "plain (a b) text",
   ]) eq(lenientPaths(keep), keep, keep);
+});
+
+test("charCounts", () => {
+  eq(charCounts("", ""), [0, 0, 0], "empty");
+  eq(charCounts("# Hi **you**\n", "Hi you\n"), [13, 6, 5], "syntax and trailing newline dropped");
+  eq(charCounts("a\n\nb", "a\n\n\nb\n"), [4, 3, 2], "block gaps count once");
+  eq(charCounts("👍 é", "👍 é"), [3, 3, 2], "code points, not UTF-16 units");
+  const src = "- [link](https://x.y) and `code`\n\n<b>bold</b>";
+  const div = render(src).html.replace(/<[^>]*>/g, "");
+  eq(charCounts(src, div), [src.length, "link and code\nbold".length, "linkandcodebold".length], "rendered text");
 });

@@ -2,7 +2,7 @@ import "./style.css";
 import { EditorView } from "@codemirror/view";
 import { actions, createEditor, dropCaret, run, setDoc, type Action } from "./editor.ts";
 import { icon, sprite, type IconName } from "./icons.ts";
-import { linkPath, linkTarget, type Heading } from "./md.ts";
+import { charCounts, linkPath, linkTarget, type Heading } from "./md.ts";
 import { base, mermaidIdle, renderPreview, setBase } from "./preview.ts";
 import * as shell from "./shell.ts";
 import { tidy } from "./format.ts";
@@ -359,9 +359,13 @@ window.addEventListener("keydown", (e) => {
 // ---- preview
 
 let printing = false;
+let plain = "";
 function renderNow() {
   const dark = document.documentElement.dataset.theme === "dark" && !printing;
-  buildToc(renderPreview(content, view.state.doc.toString(), dark, schedule));
+  const { headings, text } = renderPreview(content, view.state.doc.toString(), dark, schedule);
+  plain = text;
+  buildToc(headings);
+  updateStatus();
   syncSoon();
 }
 
@@ -512,8 +516,10 @@ function updateStatus() {
   const head = s.selection.main.head;
   const line = s.doc.lineAt(head);
   $("pos").textContent = `Ln ${line.number}, Col ${head - line.from + 1}`;
-  const words = s.doc.toString().match(/\S+/g)?.length ?? 0;
+  const doc = s.doc.toString();
+  const words = doc.match(/\S+/g)?.length ?? 0;
   $("words").textContent = `${words} ${words === 1 ? "word" : "words"}`;
+  $("chars").textContent = `Characters: ${charCounts(doc, plain).join(" / ")}`;
 }
 
 // ---- start

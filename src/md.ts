@@ -127,6 +127,13 @@ export function lenientPaths(src: string): string {
     .join("\n");
 }
 
+// Characters: of the source, of the rendered text (no Markdown or HTML syntax), and of that without whitespace.
+export function charCounts(doc: string, text: string): [number, number, number] {
+  const len = (s: string) => [...s].length;
+  const plain = text.replace(/\n{2,}/g, "\n").trim();
+  return [len(doc), len(plain), len(plain.replace(/\s/g, ""))];
+}
+
 export function render(src: string): { html: string; headings: Heading[] } {
   const env = { headings: [] as Heading[] };
   return { html: md.render(lenientPaths(src), env), headings: env.headings };
