@@ -37,6 +37,8 @@ place while you scroll.
 - **Code**: Shiki syntax highlighting in fenced code blocks, in the editor and in the preview.
 - **Mermaid** diagrams in the preview.
 - **Images**: paste an image to store it in `images/` beside the document, or drop files to link them.
+- **Autosave**, on by default: a changed file is written at most every two seconds. A new document is saved once by
+  hand first. The toolbar button turns it off.
 - **Find and replace** with match case, whole word and regular expressions.
 - **Themes**: auto (follows the system), light and dark.
 - **PDF** through the print dialog.

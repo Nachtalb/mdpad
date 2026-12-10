@@ -2,6 +2,7 @@ import docAdd from "./icons/ic_fluent_document_add_20_regular.svg?raw";
 import folderOpen from "./icons/ic_fluent_folder_open_20_regular.svg?raw";
 import save from "./icons/ic_fluent_save_20_regular.svg?raw";
 import saveEdit from "./icons/ic_fluent_save_edit_20_regular.svg?raw";
+import saveSync from "./icons/ic_fluent_save_sync_20_regular.svg?raw";
 import edit from "./icons/ic_fluent_edit_20_regular.svg?raw";
 import split from "./icons/ic_fluent_split_vertical_20_regular.svg?raw";
 import eye from "./icons/ic_fluent_eye_20_regular.svg?raw";
@@ -66,6 +67,7 @@ const ICONS = {
   open: [folderOpen, "gold"],
   save: [save, "blue"],
   saveAs: [saveEdit, "blue"],
+  autosave: [saveSync, "green"],
   editor: [edit, "teal"],
   split: [split, "teal"],
   preview: [eye, "teal"],

@@ -43,21 +43,45 @@ function load(doc: shell.Doc) {
   view.focus();
 }
 
-async function saveDoc(as = false): Promise<boolean> {
+// An autosave (quiet) writes the tidied text but leaves the editor alone: trimming the space
+// just typed would fight the typing.
+async function saveDoc(as = false, quiet = false): Promise<boolean> {
   try {
-    view.dispatch({ changes: tidy(view.state.doc.toString()) });
-    const text = view.state.doc.toString().replace(/\n/g, eol);
+    if (!quiet) view.dispatch({ changes: tidy(view.state.doc.toString()) });
+    const saved = view.state.doc;
+    const src = saved.toString();
+    const text = (quiet ? tidy(src).reduceRight((s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to), src) : src).replace(/\n/g, eol);
     const target = await shell.saveFile(as ? null : path, text, fileName().replace(/\.[^.]*$/, "") + ".md");
     if (!target) return false;
     path = target;
-    dirty = false;
+    dirty = view.state.doc !== saved;
     setBase(path);
     updateTitle();
+    if (dirty) autosaveSoon();
     return true;
   } catch (e) {
-    await shell.fail(`Could not save ${fileName()}: ${e}`);
+    if (quiet) setAutosave(false);
+    await shell.fail(`${quiet ? "Autosave is now off. " : ""}Could not save ${fileName()}: ${e}`);
     return false;
   }
+}
+
+let autosave = localStorage.getItem("mdpad.autosave") !== "0";
+let saveTimer = 0;
+const canAutosave = () => autosave && !!path && shell.canAutosave;
+// Typing does not restart the timer, so a file is written at most once per interval.
+function autosaveSoon() {
+  if (!canAutosave() || saveTimer) return;
+  saveTimer = window.setTimeout(() => {
+    saveTimer = 0;
+    if (canAutosave() && dirty) void saveDoc(false, true);
+  }, 2000);
+}
+function setAutosave(on: boolean) {
+  autosave = on;
+  localStorage.setItem("mdpad.autosave", on ? "1" : "0");
+  buttons.autosave.setAttribute("aria-pressed", String(on));
+  if (dirty) autosaveSoon();
 }
 
 // A pasted image is stored in images/ beside the document and linked relatively.
@@ -94,6 +118,7 @@ editorPane.addEventListener(
 
 async function guard(): Promise<boolean> {
   if (!dirty) return true;
+  if (canAutosave()) return saveDoc(false, true);
   const r = await shell.ask(`Save changes to ${fileName()}?`);
   return r === "discard" || (r === "save" && (await saveDoc()));
 }
@@ -200,6 +225,7 @@ const groups: Tool[][] = [
     ["open", "Open", "Ctrl+O", () => openDoc()],
     ["save", "Save", "Ctrl+S", () => saveDoc()],
     ["saveAs", "Save as", "Ctrl+Shift+S", () => saveDoc(true)],
+    ["autosave", "Autosave", "", () => setAutosave(!autosave)],
   ],
   modes.map((m): Tool => [m, `${m[0].toUpperCase()}${m.slice(1)} view`, "Ctrl+\\", () => setMode(m)]),
   ...[formatActions.slice(0, 6), formatActions.slice(6, 9), formatActions.slice(9)].map((g) =>
@@ -586,6 +612,7 @@ const view = createEditor(
       dirty = true;
       updateTitle();
     }
+    autosaveSoon();
     schedule();
   },
   syncSoon,
@@ -616,6 +643,7 @@ setTheme(themes.includes(savedTheme) ? savedTheme : "auto");
 setSplit(+(localStorage.getItem("mdpad.split") ?? 50));
 setMode((localStorage.getItem("mdpad.view") as Mode) ?? "split");
 setToc(localStorage.getItem("mdpad.toc") === "1");
+setAutosave(autosave);
 updateTitle();
 updateStatus();
 schedule();

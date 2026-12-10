@@ -24,6 +24,7 @@ export const readFile = (path: string): Promise<string> =>
   tauri ? invoke("read_file", { path }) : fetch(path).then((r) => r.text());
 
 export const canWriteImages = tauri;
+export const canAutosave = tauri;
 export const writeImage = (path: string, data: Uint8Array): Promise<void> =>
   invoke("write_image", { path, data: Array.from(data) });
 
